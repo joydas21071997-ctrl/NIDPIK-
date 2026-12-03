@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { ExternalLink, ShieldCheck, X } from 'lucide-react';
+import { safeOpenExternal } from '../utils/url';
 
 export const AffiliateModal: React.FC = () => {
   const { affiliateRedirect, closeAffiliateModal } = useApp();
@@ -16,7 +17,7 @@ export const AffiliateModal: React.FC = () => {
       setCountdown((prev) => {
         if (prev <= 1) {
           clearInterval(timer);
-          window.open(affiliateRedirect.url, '_blank', 'noopener,noreferrer');
+          safeOpenExternal(affiliateRedirect.url);
           closeAffiliateModal();
           return 0;
         }
@@ -66,7 +67,7 @@ export const AffiliateModal: React.FC = () => {
         <div className="pt-2 flex flex-col sm:flex-row gap-2">
           <button
             onClick={() => {
-              window.open(affiliateRedirect.url, '_blank', 'noopener,noreferrer');
+              safeOpenExternal(affiliateRedirect.url);
               closeAffiliateModal();
             }}
             className="flex-1 py-2.5 px-4 bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs rounded-xl shadow-xs transition-colors flex items-center justify-center gap-1.5"

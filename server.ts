@@ -6,7 +6,6 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
-import { initDatabase } from './server/db';
 import { authRouter } from './server/routes/authRoutes';
 import { productRouter } from './server/routes/productRoutes';
 import { categoryRouter } from './server/routes/categoryRoutes';
@@ -16,27 +15,26 @@ import { mediaRouter } from './server/routes/mediaRoutes';
 import { adminRouter } from './server/routes/adminRoutes';
 import { publicRouter } from './server/routes/publicRoutes';
 import { aiRouter } from './server/routes/aiRoutes';
+import { authenticate } from './server/auth';
 
 async function startServer() {
   const app = express();
   const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
-  // Database mode check (SQL removed)
-  const isCloudSqlActive = false;
-
+  app.disable('x-powered-by');
   console.log('[NIDPIK] Database Mode: Firestore Only');
-  initDatabase();
 
   // Middleware
-  app.use(express.json({ limit: '10mb' }));
-  app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+  app.use(express.json({ limit: '5mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '5mb' }));
   app.use(cookieParser());
 
   // Security Headers for Production
-  app.use((req, res, next) => {
+  app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-XSS-Protection', '1; mode=block');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     next();
   });
 
@@ -61,8 +59,15 @@ async function startServer() {
   app.use('/api/public', publicRouter);
   app.use('/api/ai', aiRouter);
 
+  app.post('/api/analytics/clicks', (_req, res) => {
+    res.status(202).json({ accepted: true });
+  });
+  app.get('/api/analytics/clicks', authenticate, (_req, res) => {
+    res.json({ total: 0, clicks: [] });
+  });
+
   // Health check
-  app.get('/api/health', async (req, res) => {
+  app.get('/api/health', async (_req, res) => {
     res.json({
       status: 'ok',
       service: 'nidpik-backend',

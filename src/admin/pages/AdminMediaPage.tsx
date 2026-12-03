@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { AdminLayout } from '../AdminLayout';
 import { api } from '../../services/api';
+import { sanitizeImageSrc, sanitizeExternalUrl } from '../../utils/url';
 import {
   Image as ImageIcon,
   Upload,
@@ -157,7 +158,7 @@ export const AdminMediaPage: React.FC = () => {
               >
                 <div className="h-32 bg-slate-100 flex items-center justify-center p-2 relative overflow-hidden">
                   <img
-                    src={m.url}
+                    src={sanitizeImageSrc(m.url, 'https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?w=300&q=80')}
                     alt={m.altText || m.filename}
                     className="w-full h-full object-contain mix-blend-multiply group-hover:scale-105 transition-transform"
                     onError={(e) => {
@@ -196,9 +197,9 @@ export const AdminMediaPage: React.FC = () => {
                       <Edit className="w-3.5 h-3.5" />
                     </button>
                     <a
-                      href={m.url}
+                      href={sanitizeExternalUrl(m.url) || (m.url?.startsWith('/') && !m.url.startsWith('//') ? m.url : '#')}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       className="p-1 text-slate-400 hover:text-slate-700"
                       title="View original"
                     >

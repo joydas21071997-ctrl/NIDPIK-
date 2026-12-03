@@ -12,14 +12,13 @@ import {
   Merchant,
   Author
 } from '../types';
-import { api } from '../services/api';
-import { isApiUnavailable } from '../services/api';
+import { api, isApiUnavailable, setApiAuthToken } from '../services/api';
 import {
   firebaseAdminLogin,
-  firebaseAdminLogout,
-  isFirebaseSessionActive
+  firebaseAdminGoogleLogin,
+  firebaseAdminLogout
 } from '../services/adminAuth';
-import { db } from '../firebase/config';
+import { db, auth } from '../firebase/config';
 import { collection, getDocs } from 'firebase/firestore';
 
 // Initial fallback datasets for zero-latency initial paint
@@ -140,6 +139,7 @@ interface AppContextType {
   adminToken: string | null;
   isAdminAuthenticated: boolean;
   loginAdmin: (credentials: { email: string; password: string }) => Promise<void>;
+  loginAdminWithGoogle: () => Promise<void>;
   logoutAdmin: () => Promise<void>;
   hasRole: (allowedRoles: Array<'OWNER' | 'ADMIN' | 'EDITOR'>) => boolean;
 }
@@ -251,25 +251,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [settings, setSettings] = useState<Record<string, any>>({});
   const [isLoadingData, setIsLoadingData] = useState<boolean>(true);
 
-  // Admin Authentication State (Strict session lock)
-  const [adminToken, setAdminToken] = useState<string | null>(() => {
+  // Admin Authentication State (In-memory only; never stored in Web Storage)
+  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
+
+  useEffect(() => {
     try {
-      // Security cleanup: clear legacy persistent tokens from localStorage
       localStorage.removeItem('nidpik_admin_token');
       localStorage.removeItem('nidpik_admin_user');
-      return sessionStorage.getItem('nidpik_admin_token') || null;
-    } catch {
-      return null;
-    }
-  });
-  const [adminUser, setAdminUser] = useState<AdminUser | null>(() => {
-    try {
-      const stored = sessionStorage.getItem('nidpik_admin_user');
-      return stored ? JSON.parse(stored) : null;
-    } catch {
-      return null;
-    }
-  });
+      sessionStorage.removeItem('nidpik_admin_token');
+      sessionStorage.removeItem('nidpik_admin_user');
+    } catch {}
+  }, []);
 
   // Fetch live bootstrap data from backend database & Cloud Firestore
   const refreshPublicData = useCallback(async () => {
@@ -364,23 +357,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     refreshPublicData();
   }, [refreshPublicData]);
 
-  // Verify Admin Session on Mount
+  // Restore active Admin Session on Mount (HttpOnly Express cookie or Firebase Auth SDK)
   useEffect(() => {
-    if (!adminToken) {
-      return;
-    }
     let cancelled = false;
 
     const clearSession = () => {
       if (cancelled) return;
+      setApiAuthToken(null);
       setAdminToken(null);
       setAdminUser(null);
-      try {
-        sessionStorage.removeItem('nidpik_admin_token');
-        sessionStorage.removeItem('nidpik_admin_user');
-        localStorage.removeItem('nidpik_admin_token');
-        localStorage.removeItem('nidpik_admin_user');
-      } catch {}
     };
 
     api.auth.me()
@@ -388,25 +373,52 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (!cancelled && res.user) {
           const safeUser: AdminUser = {
             ...res.user,
-            email: (res.user.role === 'OWNER' || res.user.id === 'user_owner') ? 'admin@nidpik.com' : (res.user.email || 'admin@nidpik.com'),
+            email: (res.user.role === 'OWNER' || res.user.id === 'owner_primary') ? 'admin@nidpik.com' : (res.user.email || 'admin@nidpik.com'),
             name: 'NIDPIK Site Administrator'
           };
+          setAdminToken('cookie-session');
           setAdminUser(safeUser);
-          try {
-            sessionStorage.setItem('nidpik_admin_user', JSON.stringify(safeUser));
-          } catch {}
         }
       })
       .catch(async (err) => {
-        // Real API rejection (expired/invalid session): drop the session.
         if (!isApiUnavailable(err)) {
+          // Check Firebase Auth state even when Express returns 401 (e.g., signed in via Google)
+          try {
+            await auth.authStateReady();
+            if (!cancelled && auth.currentUser) {
+              const fbToken = await auth.currentUser.getIdToken();
+              setApiAuthToken(fbToken);
+              setAdminToken(fbToken);
+              setAdminUser({
+                id: auth.currentUser.uid,
+                email: 'admin@nidpik.com',
+                name: 'NIDPIK Site Administrator',
+                role: 'OWNER',
+                status: 'active'
+              });
+              return;
+            }
+          } catch {}
           clearSession();
           return;
         }
-        // Backend unreachable (static hosting): keep the session only while
-        // Firebase Authentication still reports an active sign-in.
-        const stillSignedIn = await isFirebaseSessionActive();
-        if (!stillSignedIn) {
+        try {
+          await auth.authStateReady();
+          if (!cancelled && auth.currentUser) {
+            const fbToken = await auth.currentUser.getIdToken();
+            setApiAuthToken(fbToken);
+            setAdminToken(fbToken);
+            setAdminUser({
+              id: auth.currentUser.uid,
+              email: 'admin@nidpik.com',
+              name: 'NIDPIK Site Administrator',
+              role: 'OWNER',
+              status: 'active'
+            });
+          } else {
+            clearSession();
+          }
+        } catch {
           clearSession();
         }
       });
@@ -414,7 +426,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => {
       cancelled = true;
     };
-  }, [adminToken]);
+  }, []);
 
   // Sync route with browser history
   useEffect(() => {
@@ -551,48 +563,44 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return authors.find(a => a.id === id);
   }, [authors]);
 
-  // Admin Auth Handlers
+  // Admin Auth Handlers (in-memory token + HttpOnly cookie)
   const applyAdminSession = (token: string, user: AdminUser) => {
     const safeUser: AdminUser = {
       ...user,
-      email: (user.role === 'OWNER' || user.id === 'user_owner') ? 'admin@nidpik.com' : (user.email || 'admin@nidpik.com'),
+      email: (user.role === 'OWNER' || user.id === 'owner_primary') ? 'admin@nidpik.com' : (user.email || 'admin@nidpik.com'),
       name: 'NIDPIK Site Administrator'
     };
+    setApiAuthToken(token);
     setAdminToken(token);
     setAdminUser(safeUser);
-    try {
-      sessionStorage.setItem('nidpik_admin_token', token);
-      sessionStorage.setItem('nidpik_admin_user', JSON.stringify(safeUser));
-      localStorage.removeItem('nidpik_admin_token');
-      localStorage.removeItem('nidpik_admin_user');
-    } catch {}
   };
 
   const loginAdmin = async (credentials: { email: string; password: string }) => {
-    // 1) Express backend session (dev / AI Studio, or hosting with an API wired).
+    // 1) Express backend session (dev / AI Studio / Cloud Run).
     try {
       const res = await api.auth.login(credentials);
       if (res && typeof res.token === 'string' && res.token && res.user) {
         applyAdminSession(res.token, res.user);
         return;
       }
-      // JSON arrived but no usable session — treat as backend unavailable.
       const malformed = new Error('Malformed login response from backend') as Error & {
         code: string;
       };
       malformed.code = 'API_UNAVAILABLE';
       throw malformed;
     } catch (err) {
-      // A definitive API rejection (wrong password against a healthy API) is
-      // surfaced as-is; only an unreachable/misrouted API falls through.
       if (!isApiUnavailable(err)) {
         throw err;
       }
     }
 
-    // 2) Firebase Authentication fallback — the production path on static
-    //    Firebase Hosting, where /api/* resolves to the SPA shell.
+    // 2) Firebase Authentication fallback (static Firebase Hosting).
     const { token, user } = await firebaseAdminLogin(credentials.email, credentials.password);
+    applyAdminSession(token, user as AdminUser);
+  };
+
+  const loginAdminWithGoogle = async () => {
+    const { token, user } = await firebaseAdminGoogleLogin();
     applyAdminSession(token, user as AdminUser);
   };
 
@@ -603,14 +611,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch {
       // Continue client cleanup even if network fails
     }
+    setApiAuthToken(null);
     setAdminToken(null);
     setAdminUser(null);
-    try {
-      sessionStorage.removeItem('nidpik_admin_token');
-      sessionStorage.removeItem('nidpik_admin_user');
-      localStorage.removeItem('nidpik_admin_token');
-      localStorage.removeItem('nidpik_admin_user');
-    } catch {}
     navigate('/admin/login');
   };
 
@@ -692,6 +695,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         adminToken,
         isAdminAuthenticated: Boolean(adminToken && adminUser),
         loginAdmin,
+        loginAdminWithGoogle,
         logoutAdmin,
         hasRole
       }}

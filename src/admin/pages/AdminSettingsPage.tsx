@@ -1,7 +1,8 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { AdminLayout } from '../AdminLayout';
 import { useApp } from '../../context/AppContext';
-import { api } from '../../services/api';
+import { api, setApiAuthToken } from '../../services/api';
+import { sanitizeImageSrc } from '../../utils/url';
 import {
   Settings,
   Save,
@@ -71,7 +72,10 @@ export const AdminSettingsPage: React.FC = () => {
 
     try {
       setPasswordLoading(true);
-      await api.auth.changePassword({ currentPassword, newPassword });
+      const res = await api.auth.changePassword({ currentPassword, newPassword });
+      if (res?.token) {
+        setApiAuthToken(res.token);
+      }
       setPasswordSuccess('পাসওয়ার্ড সফলভাবে পরিবর্তন করা হয়েছে! আপনি এখন নতুন পাসওয়ার্ড দিয়ে লগইন করতে পারবেন।');
       setCurrentPassword('');
       setNewPassword('');
@@ -143,7 +147,7 @@ export const AdminSettingsPage: React.FC = () => {
     }
   };
 
-  const activeLogoDisplay = logoPreview || form.logoUrl || '/logo.svg';
+  const activeLogoDisplay = sanitizeImageSrc(logoPreview || form.logoUrl, '/logo.svg') || '/logo.svg';
 
   return (
     <AdminLayout
@@ -178,7 +182,7 @@ export const AdminSettingsPage: React.FC = () => {
                 <span>Official Brand Logo (ওয়েবসাইট লোগো আপলোড)</span>
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                আপনার আসল লোগো ইমেজ ফাইলটি (.png, .svg, .jpg, .webp) নির্বাচন করে আপলোড করুন। এটি হুবহু কোনো রূপান্তর ছাড়াই ওয়েবসাইটে বসে যাবে।
+                আপনার আসল লোগো ইমেজ ফাইলটি (.png, .jpg, .webp, .gif) নির্বাচন করে আপলোড করুন। এটি হুবহু কোনো রূপান্তর ছাড়াই ওয়েবসাইটে বসে যাবে।
               </p>
             </div>
             <a
@@ -227,7 +231,7 @@ export const AdminSettingsPage: React.FC = () => {
                   <input
                     type="file"
                     ref={fileInputRef}
-                    accept="image/png,image/jpeg,image/svg+xml,image/webp"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
                     onChange={handleLogoFileChange}
                     className="text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer"
                   />
@@ -375,7 +379,7 @@ export const AdminSettingsPage: React.FC = () => {
             <Check className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
             <div>
               <strong>Production Architecture: </strong>
-              <span>High-speed SQLite backend is running in WAL mode with real-time Firestore synchronization and security rules deployed.</span>
+              <span>Hardened Express API session security with real-time Cloud Firestore synchronization and deployed role-based security rules.</span>
             </div>
           </div>
         </div>

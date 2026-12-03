@@ -18,7 +18,7 @@ interface QuickLogoModalProps {
 }
 
 export const QuickLogoModal: React.FC<QuickLogoModalProps> = ({ isOpen, onClose }) => {
-  const { settings, updateLogoState, refreshPublicData } = useApp();
+  const { settings, updateLogoState, refreshPublicData, isAdminAuthenticated, navigate } = useApp();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [activeTab, setActiveTab] = useState<'upload' | 'url'>('upload');
@@ -32,6 +32,12 @@ export const QuickLogoModal: React.FC<QuickLogoModalProps> = ({ isOpen, onClose 
   if (!isOpen) return null;
 
   const currentLogo = settings?.general?.logoUrl || '/logo.svg';
+
+  const requireAdminOrShowError = (): boolean => {
+    if (isAdminAuthenticated) return true;
+    setErrorMessage('লোগো পরিবর্তন করতে অনুগ্রহ করে আগে Admin Panel-এ লগইন করুন।');
+    return false;
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -48,6 +54,7 @@ export const QuickLogoModal: React.FC<QuickLogoModalProps> = ({ isOpen, onClose 
   };
 
   const handleApplyFile = async () => {
+    if (!requireAdminOrShowError()) return;
     if (!selectedFile) {
       setErrorMessage('দয়া করে প্রথমে একটি ইমেজ ফাইল সিলেক্ট করুন।');
       return;
@@ -58,10 +65,7 @@ export const QuickLogoModal: React.FC<QuickLogoModalProps> = ({ isOpen, onClose 
       setErrorMessage(null);
       setSuccessMessage(null);
 
-      const formData = new FormData();
-      formData.append('file', selectedFile);
-
-      const res = await api.public.updateLogo(formData);
+      const res = await api.settings.uploadLogo(selectedFile);
       if (res?.logoUrl) {
         updateLogoState(res.logoUrl);
         await refreshPublicData();
@@ -80,6 +84,7 @@ export const QuickLogoModal: React.FC<QuickLogoModalProps> = ({ isOpen, onClose 
   };
 
   const handleApplyUrl = async () => {
+    if (!requireAdminOrShowError()) return;
     const trimmed = inputUrl.trim();
     if (!trimmed) {
       setErrorMessage('দয়া করে একটি সঠিক ইমেজ লিঙ্ক (URL) দিন।');
@@ -91,7 +96,7 @@ export const QuickLogoModal: React.FC<QuickLogoModalProps> = ({ isOpen, onClose 
       setErrorMessage(null);
       setSuccessMessage(null);
 
-      const res = await api.public.updateLogo({ logoUrl: trimmed });
+      const res = await api.settings.uploadLogoUrl({ logoUrl: trimmed });
       if (res?.logoUrl) {
         updateLogoState(res.logoUrl);
         await refreshPublicData();
@@ -109,6 +114,7 @@ export const QuickLogoModal: React.FC<QuickLogoModalProps> = ({ isOpen, onClose 
   };
 
   const handleResetDefault = async () => {
+    if (!requireAdminOrShowError()) return;
     try {
       setLoading(true);
       setErrorMessage(null);
@@ -121,12 +127,15 @@ export const QuickLogoModal: React.FC<QuickLogoModalProps> = ({ isOpen, onClose 
           onClose();
         }, 1500);
       }
-    } catch (err: any) {
+    } catch {
       setErrorMessage('ডিফল্ট লোগো রিস্টোর করতে সমস্যা হয়েছে।');
     } finally {
       setLoading(false);
     }
   };
+
+  // Unused navigate warning guard
+  void navigate;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/70 backdrop-blur-sm animate-in fade-in duration-200">

@@ -1,5 +1,12 @@
-import React, { useState } from 'react';
-import { X, User, Mail, Lock, CheckCircle2, ShieldCheck, LogOut } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { X, User, Mail, Lock, CheckCircle2, LogOut, AlertCircle } from 'lucide-react';
+import { auth } from '../firebase/config';
+import {
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  signOut
+} from 'firebase/auth';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -10,25 +17,61 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [mode, setMode] = useState<'login' | 'signup'>('login');
-  const [currentUser, setCurrentUser] = useState<string | null>(() => {
-    return localStorage.getItem('nidpik_user_email');
-  });
+  const [currentUser, setCurrentUser] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.removeItem('nidpik_user_email');
+    } catch {}
+    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+      setCurrentUser(firebaseUser?.email || null);
+    });
+    return () => unsubscribe();
+  }, []);
 
   if (!isOpen) return null;
 
-  const handleAuth = (e: React.FormEvent) => {
+  const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email || !email.includes('@')) return;
+    setError(null);
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@') || password.length < 6) {
+      setError('Please enter a valid email and a password of at least 6 characters.');
+      return;
+    }
 
-    localStorage.setItem('nidpik_user_email', email);
-    setCurrentUser(email);
+    setLoading(true);
+    try {
+      const cred =
+        mode === 'login'
+          ? await signInWithEmailAndPassword(auth, cleanEmail, password)
+          : await createUserWithEmailAndPassword(auth, cleanEmail, password);
+      setCurrentUser(cred.user.email || cleanEmail);
+      setPassword('');
+    } catch (err: any) {
+      const code = err?.code || '';
+      if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+        setError('Invalid email or password.');
+      } else if (code === 'auth/email-already-in-use') {
+        setError('An account with this email already exists. Please sign in.');
+      } else if (code === 'auth/operation-not-allowed') {
+        setError('Reader account sign-in is currently disabled.');
+      } else {
+        setError(err?.message || 'Authentication failed.');
+      }
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem('nidpik_user_email');
+  const handleLogout = async () => {
+    await signOut(auth).catch(() => {});
     setCurrentUser(null);
     setEmail('');
     setPassword('');
+    setError(null);
   };
 
   return (
@@ -105,6 +148,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
             </div>
           ) : (
             <form onSubmit={handleAuth} className="space-y-3.5">
+              {error && (
+                <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                  <span>{error}</span>
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Email</label>
                 <div className="relative">
@@ -129,18 +179,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
+                    minLength={6}
                     required
                     className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-300 focus:border-blue-500 focus:bg-white rounded-xl text-xs text-slate-900 focus:outline-none"
                   />
                 </div>
               </div>
 
-
               <button
                 type="submit"
-                className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl transition-colors shadow-xs"
+                disabled={loading}
+                className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl transition-colors shadow-xs disabled:opacity-50"
               >
-                {mode === 'login' ? 'Sign In' : 'Create Free Account'}
+                {loading ? 'Please wait...' : mode === 'login' ? 'Sign In' : 'Create Free Account'}
               </button>
 
               <div className="text-center pt-1 border-t border-slate-100 text-[11px] text-slate-500">
@@ -149,7 +200,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                     New to NIDPIK?{' '}
                     <button
                       type="button"
-                      onClick={() => setMode('signup')}
+                      onClick={() => { setMode('signup'); setError(null); }}
                       className="text-blue-600 font-bold hover:underline"
                     >
                       Create account
@@ -160,7 +211,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                     Already have an account?{' '}
                     <button
                       type="button"
-                      onClick={() => setMode('login')}
+                      onClick={() => { setMode('login'); setError(null); }}
                       className="text-blue-600 font-bold hover:underline"
                     >
                       Sign In

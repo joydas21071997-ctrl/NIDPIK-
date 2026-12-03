@@ -2,74 +2,269 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Helpers
     function isValidId(id) {
       return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
-    // PRODUCTS (Public read, verified id write for catalog)
-    match /products/{productId} {
-      allow read: if true;
-      allow write: if isValidId(productId);
+    function incoming() {
+      return request.resource.data;
+    }
 
-      // PRODUCT REVIEWS
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email == 'joydas.21071997@gmail.com' && request.auth.token.email_verified == true)
+      );
+    }
+
+    // Validation Blueprints
+    function isValidProduct(data) {
+      return data.keys().hasAll(['id', 'slug', 'name', 'brand', 'price']) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.slug is string && data.slug.size() > 0 && data.slug.size() <= 200 &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 200 &&
+        data.brand is string && data.brand.size() > 0 && data.brand.size() <= 100 &&
+        data.price is number && data.price >= 0 &&
+        (!('category' in data) || (data.category is string && data.category.size() <= 100)) &&
+        (!('categorySlug' in data) || (data.categorySlug is string && data.categorySlug.size() <= 120)) &&
+        (!('image' in data) || (data.image is string && data.image.size() <= 2048)) &&
+        (!('status' in data) || data.status in ['active', 'PUBLISHED', 'DRAFT', 'ARCHIVED']) &&
+        (!('features' in data) || (data.features is list && data.features.size() <= 50)) &&
+        (!('pros' in data) || (data.pros is list && data.pros.size() <= 30)) &&
+        (!('cons' in data) || (data.cons is list && data.cons.size() <= 30));
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['id', 'slug', 'name']) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.slug is string && data.slug.size() > 0 && data.slug.size() <= 120 &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 120 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 2000)) &&
+        (!('status' in data) || data.status in ['PUBLISHED', 'ARCHIVED']);
+    }
+
+    function isValidArticle(data) {
+      return data.keys().hasAll(['id', 'slug', 'title']) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.slug is string && data.slug.size() > 0 && data.slug.size() <= 200 &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 300 &&
+        (!('excerpt' in data) || (data.excerpt is string && data.excerpt.size() <= 2000)) &&
+        (!('category' in data) || (data.category is string && data.category.size() <= 100)) &&
+        (!('status' in data) || data.status in ['PUBLISHED', 'DRAFT', 'ARCHIVED']) &&
+        (!('tags' in data) || (data.tags is list && data.tags.size() <= 30));
+    }
+
+    function isValidBuyingGuide(data) {
+      return data.keys().hasAll(['id', 'slug', 'title']) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.slug is string && data.slug.size() > 0 && data.slug.size() <= 200 &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 300 &&
+        (!('categorySlug' in data) || (data.categorySlug is string && data.categorySlug.size() <= 120)) &&
+        (!('status' in data) || data.status in ['PUBLISHED', 'DRAFT', 'ARCHIVED']);
+    }
+
+    function isValidMedia(data) {
+      return data.keys().hasAll(['id', 'url', 'filename', 'mimeType', 'sizeBytes', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'url', 'filename', 'originalName', 'mimeType', 'sizeBytes', 'createdAt']) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.url is string && data.url.size() > 0 && data.url.size() <= 2000000 &&
+        data.filename is string && data.filename.size() > 0 && data.filename.size() <= 255 &&
+        data.mimeType in ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif'] &&
+        data.sizeBytes is number && data.sizeBytes > 0 && data.sizeBytes <= 5242880 &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        (!('originalName' in data) || (data.originalName is string && data.originalName.size() <= 255));
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll(['productId', 'authorName', 'rating', 'comment']) &&
+        data.keys().hasOnly(['id', 'productId', 'authorName', 'rating', 'headline', 'comment', 'isVerified', 'status', 'createdAt']) &&
+        data.productId is string && data.productId.size() > 0 && data.productId.size() <= 128 &&
+        data.authorName is string && data.authorName.size() > 0 && data.authorName.size() <= 100 &&
+        data.rating is number && data.rating >= 1 && data.rating <= 5 &&
+        data.comment is string && data.comment.size() > 0 && data.comment.size() <= 2000 &&
+        (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+        (!('headline' in data) || (data.headline is string && data.headline.size() <= 150)) &&
+        (!('isVerified' in data) || data.isVerified is bool) &&
+        (!('status' in data) || data.status in ['PENDING', 'APPROVED', 'REJECTED']) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64));
+    }
+
+    function isValidPriceAlert(data) {
+      return data.keys().hasAll(['productId', 'email', 'targetPrice']) &&
+        data.keys().hasOnly(['id', 'productId', 'email', 'targetPrice', 'currentPrice', 'status', 'createdAt']) &&
+        data.productId is string && data.productId.size() > 0 && data.productId.size() <= 128 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 150 && data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$') &&
+        data.targetPrice is number && data.targetPrice > 0 &&
+        (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+        (!('currentPrice' in data) || (data.currentPrice is number && data.currentPrice >= 0)) &&
+        (!('status' in data) || data.status in ['active', 'triggered', 'unsubscribed']) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64));
+    }
+
+    function isValidSubscriber(data) {
+      return data.keys().hasAll(['email', 'source', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'email', 'country', 'frequency', 'source', 'status', 'createdAt']) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 150 && data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$') &&
+        data.source is string && data.source.size() > 0 && data.source.size() <= 64 &&
+        data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64 &&
+        (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+        (!('country' in data) || (data.country is string && data.country.size() <= 16)) &&
+        (!('frequency' in data) || (data.frequency is string && data.frequency.size() <= 32)) &&
+        (!('status' in data) || data.status in ['active', 'unsubscribed']);
+    }
+
+    function isValidUserSelf(data, userId) {
+      return data.keys().hasAll(['id', 'email']) &&
+        data.keys().hasOnly(['id', 'email', 'name', 'role', 'createdAt', 'updatedAt']) &&
+        data.id == userId &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 150 &&
+        (!('name' in data) || (data.name is string && data.name.size() <= 100)) &&
+        (!('role' in data) || data.role == 'USER') &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64)) &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    function isValidUserAdmin(data, userId) {
+      return data.keys().hasAll(['id', 'email', 'role']) &&
+        data.keys().hasOnly(['id', 'email', 'name', 'role', 'createdAt', 'updatedAt']) &&
+        data.id == userId &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 150 &&
+        data.role in ['USER', 'EDITOR', 'ADMIN', 'OWNER'] &&
+        (!('name' in data) || (data.name is string && data.name.size() <= 100)) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64)) &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    function isValidAdminDoc(data, adminId) {
+      return data.keys().hasAll(['uid', 'email', 'role']) &&
+        data.keys().hasOnly(['uid', 'email', 'role', 'createdAt']) &&
+        data.uid == adminId &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 150 &&
+        data.role in ['ADMIN', 'OWNER'] &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64));
+    }
+
+    // PRODUCTS (Public non-PII catalog read, Admin-only write)
+    match /products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(productId) && isValidProduct(incoming()) && incoming().id == productId;
+      allow update: if isAdmin() && isValidId(productId) && isValidProduct(incoming()) && incoming().id == existing().id;
+      allow delete: if isAdmin() && isValidId(productId);
+
+      // PRODUCT REVIEWS (Public read, validated public create, Admin moderation/delete)
       match /reviews/{reviewId} {
-        allow read: if true;
-        allow create: if isValidId(reviewId) &&
-          request.resource.data.keys().hasAll(['productId', 'authorName', 'rating', 'comment']) &&
-          request.resource.data.rating is number &&
-          request.resource.data.rating >= 1 &&
-          request.resource.data.rating <= 5;
-        allow update, delete: if true;
+        allow get: if isValidId(productId) && isValidId(reviewId);
+        allow list: if true;
+        allow create: if isValidId(productId) && isValidId(reviewId) &&
+          isValidReview(incoming()) &&
+          incoming().productId == productId &&
+          (!('isVerified' in incoming()) || incoming().isVerified == false) &&
+          (!('status' in incoming()) || incoming().status == 'PENDING') &&
+          exists(/databases/$(database)/documents/products/$(productId));
+        allow update: if isAdmin() && isValidId(productId) && isValidId(reviewId) && isValidReview(incoming()) && incoming().productId == existing().productId;
+        allow delete: if isAdmin() && isValidId(productId) && isValidId(reviewId);
       }
     }
 
-    // ARTICLES
+    // ARTICLES (Public non-PII catalog read, Admin-only write)
     match /articles/{articleId} {
-      allow read: if true;
-      allow write: if isValidId(articleId);
+      allow get: if isValidId(articleId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(articleId) && isValidArticle(incoming()) && incoming().id == articleId;
+      allow update: if isAdmin() && isValidId(articleId) && isValidArticle(incoming()) && incoming().id == existing().id;
+      allow delete: if isAdmin() && isValidId(articleId);
     }
 
-    // BUYING GUIDES
+    // BUYING GUIDES (Public non-PII catalog read, Admin-only write)
     match /buying_guides/{guideId} {
-      allow read: if true;
-      allow write: if isValidId(guideId);
+      allow get: if isValidId(guideId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(guideId) && isValidBuyingGuide(incoming()) && incoming().id == guideId;
+      allow update: if isAdmin() && isValidId(guideId) && isValidBuyingGuide(incoming()) && incoming().id == existing().id;
+      allow delete: if isAdmin() && isValidId(guideId);
     }
 
-    // CATEGORIES
+    // CATEGORIES (Public non-PII catalog read, Admin-only write)
     match /categories/{categoryId} {
-      allow read: if true;
-      allow write: if isValidId(categoryId);
+      allow get: if isValidId(categoryId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(categoryId) && isValidCategory(incoming()) && incoming().id == categoryId;
+      allow update: if isAdmin() && isValidId(categoryId) && isValidCategory(incoming()) && incoming().id == existing().id;
+      allow delete: if isAdmin() && isValidId(categoryId);
     }
 
-    // MEDIA LIBRARY (Uploaded Cloud Images & metadata)
+    // MEDIA LIBRARY (Admin-only read and write)
     match /media/{mediaId} {
-      allow read: if true;
-      allow write: if isValidId(mediaId);
+      allow get: if isAdmin() && isValidId(mediaId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(mediaId) && isValidMedia(incoming()) && incoming().id == mediaId;
+      allow update: if isAdmin() && isValidId(mediaId) && isValidMedia(incoming()) && incoming().id == existing().id;
+      allow delete: if isAdmin() && isValidId(mediaId);
     }
 
-    // PRICE ALERTS
+    // PRICE ALERTS (Contains PII email: public create only, Admin-only read/update/delete)
     match /price_alerts/{alertId} {
-      allow read: if true;
-      allow create: if isValidId(alertId) &&
-        request.resource.data.keys().hasAll(['productId', 'email', 'targetPrice']) &&
-        request.resource.data.email is string &&
-        request.resource.data.email.size() <= 150;
-      allow update, delete: if true;
+      allow get: if isAdmin() && isValidId(alertId);
+      allow list: if isAdmin();
+      allow create: if isValidId(alertId) && isValidPriceAlert(incoming()) && (!('status' in incoming()) || incoming().status == 'active');
+      allow update: if isAdmin() && isValidId(alertId) && isValidPriceAlert(incoming());
+      allow delete: if isAdmin() && isValidId(alertId);
     }
 
-    // NEWSLETTER SUBSCRIBERS
+    // NEWSLETTER SUBSCRIBERS (Contains PII email: public create only, Admin-only read/update/delete)
     match /newsletter_subscribers/{subscriberId} {
-      allow read: if true;
-      allow create: if isValidId(subscriberId) &&
-        request.resource.data.keys().hasAll(['email']) &&
-        request.resource.data.email is string &&
-        request.resource.data.email.size() <= 150;
-      allow update, delete: if true;
+      allow get: if isAdmin() && isValidId(subscriberId);
+      allow list: if isAdmin();
+      allow create: if isValidId(subscriberId) && isValidSubscriber(incoming()) && (!('status' in incoming()) || incoming().status == 'active');
+      allow update: if isAdmin() && isValidId(subscriberId) && isValidSubscriber(incoming());
+      allow delete: if isAdmin() && isValidId(subscriberId);
     }
 
-    // USERS (Admin Profiles)
+    // USERS (PII isolated to owner or admin; zero self-escalation)
     match /users/{userId} {
-      allow read, write: if isValidId(userId);
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && (
+        (isVerifiedUser() && isOwner(userId) && isValidUserSelf(incoming(), userId)) ||
+        (isAdmin() && isValidUserAdmin(incoming(), userId))
+      );
+      allow update: if isValidId(userId) && (
+        (isVerifiedUser() && isOwner(userId) && isValidUserSelf(incoming(), userId) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt']) && incoming().id == existing().id && incoming().email == existing().email) ||
+        (isAdmin() && isValidUserAdmin(incoming(), userId) && incoming().id == existing().id)
+      );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // ADMINS (Trusted RBAC allowlist, strictly admin-only)
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(adminId) && isValidAdminDoc(incoming(), adminId);
+      allow update: if isAdmin() && isValidId(adminId) && isValidAdminDoc(incoming(), adminId) && incoming().uid == existing().uid;
+      allow delete: if isAdmin() && isValidId(adminId);
     }
   }
 }

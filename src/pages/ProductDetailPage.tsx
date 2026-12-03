@@ -5,6 +5,7 @@ import { api } from '../services/api';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { DisclosureBox } from '../components/DisclosureBox';
 import { ProductCard } from '../components/ProductCard';
+import { safeOpenExternal, sanitizeImageSrc } from '../utils/url';
 import {
   ExternalLink,
   Heart,
@@ -196,7 +197,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ slug }) =>
       {/* Schema.org Injection */}
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(productSchema) }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(productSchema).replace(/</g, '\\u003c') }}
       />
 
       {/* BREADCRUMBS */}
@@ -237,7 +238,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ slug }) =>
               </div>
             ) : (
               <img
-                src={product.image}
+                src={sanitizeImageSrc(product.image)}
                 alt={product.name}
                 onError={() => setImgError(true)}
                 referrerPolicy="no-referrer"
@@ -315,7 +316,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ slug }) =>
                           sourcePage: 'product_detail',
                           ctaType: 'meesho_buy'
                         });
-                        window.open(product.meeshoUrl, '_blank', 'noopener,noreferrer');
+                        safeOpenExternal(product.meeshoUrl);
                       }}
                       className="py-3 px-5 bg-[#84226b] hover:bg-[#6c1b57] text-white font-bold text-sm rounded-xl transition-all shadow-md flex items-center justify-center gap-2 group cursor-pointer"
                       title="Buy from Meesho (India)"

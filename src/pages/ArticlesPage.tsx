@@ -4,6 +4,7 @@ import { articles, getArticleBySlug, getAuthorById, getProductBySlug } from '../
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { DisclosureBox } from '../components/DisclosureBox';
 import { ProductCard } from '../components/ProductCard';
+import { safeOpenExternal } from '../utils/url';
 import { FileText, ArrowRight, ArrowLeft, Tag, Calendar, Search, Clock, RotateCcw, Share2, Check, Copy, MessageCircle, Twitter, CheckCircle2 } from 'lucide-react';
 
 export const ArticlesPage: React.FC = () => {
@@ -315,12 +316,12 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ slug }) =>
     }
 
     if (platform === 'whatsapp') {
-      window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(shareText + ': ' + currentUrl)}`, '_blank');
+      safeOpenExternal(`https://api.whatsapp.com/send?text=${encodeURIComponent(shareText + ': ' + currentUrl)}`);
       return;
     }
 
     if (platform === 'twitter') {
-      window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(currentUrl)}`, '_blank');
+      safeOpenExternal(`https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(currentUrl)}`);
       return;
     }
 

@@ -5,21 +5,21 @@
       "description": "Product catalog entry with specifications, prices, and affiliate details",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "slug": { "type": "string" },
+        "id": { "type": "string", "maxLength": 128 },
+        "slug": { "type": "string", "maxLength": 200 },
         "name": { "type": "string", "maxLength": 200 },
         "brand": { "type": "string", "maxLength": 100 },
-        "category": { "type": "string" },
-        "categorySlug": { "type": "string" },
+        "category": { "type": "string", "maxLength": 100 },
+        "categorySlug": { "type": "string", "maxLength": 120 },
         "price": { "type": "number" },
-        "currency": { "type": "string" },
-        "image": { "type": "string" },
-        "quickVerdict": { "type": "string" },
-        "bestFor": { "type": "string" },
+        "currency": { "type": "string", "maxLength": 16 },
+        "image": { "type": "string", "maxLength": 2048 },
+        "quickVerdict": { "type": "string", "maxLength": 2000 },
+        "bestFor": { "type": "string", "maxLength": 1000 },
         "status": { "type": "string", "enum": ["PUBLISHED", "DRAFT", "ARCHIVED"] },
-        "affiliateUrl": { "type": "string" },
-        "createdAt": { "type": "string" },
-        "updatedAt": { "type": "string" }
+        "affiliateUrl": { "type": "string", "maxLength": 2048 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["id", "slug", "name", "brand", "price", "status"]
     },
@@ -28,72 +28,131 @@
       "description": "Product category taxonomy",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "slug": { "type": "string" },
-        "name": { "type": "string" },
-        "description": { "type": "string" },
+        "id": { "type": "string", "maxLength": 128 },
+        "slug": { "type": "string", "maxLength": 120 },
+        "name": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 1000 },
         "status": { "type": "string", "enum": ["PUBLISHED", "ARCHIVED"] }
       },
       "required": ["id", "slug", "name", "status"]
+    },
+    "Article": {
+      "title": "Article",
+      "description": "Editorial blog article or product guide",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "slug": { "type": "string", "maxLength": 200 },
+        "title": { "type": "string", "maxLength": 300 },
+        "excerpt": { "type": "string", "maxLength": 1000 },
+        "category": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "enum": ["PUBLISHED", "DRAFT", "ARCHIVED"] },
+        "publishedAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "slug", "title", "status"]
+    },
+    "BuyingGuide": {
+      "title": "BuyingGuide",
+      "description": "Curated buying guide collection",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "slug": { "type": "string", "maxLength": 200 },
+        "title": { "type": "string", "maxLength": 300 },
+        "categorySlug": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["PUBLISHED", "DRAFT", "ARCHIVED"] },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "slug", "title"]
+    },
+    "Media": {
+      "title": "Media",
+      "description": "Uploaded image asset metadata",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "url": { "type": "string", "maxLength": 2000000 },
+        "filename": { "type": "string", "maxLength": 255 },
+        "originalName": { "type": "string", "maxLength": 255 },
+        "mimeType": { "type": "string", "maxLength": 64 },
+        "sizeBytes": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "url", "filename", "mimeType", "sizeBytes", "createdAt"]
     },
     "UserReview": {
       "title": "UserReview",
       "description": "Verified user review and feedback for a product",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "productId": { "type": "string" },
+        "id": { "type": "string", "maxLength": 128 },
+        "productId": { "type": "string", "maxLength": 128 },
         "authorName": { "type": "string", "maxLength": 100 },
-        "authorEmail": { "type": "string" },
         "rating": { "type": "number" },
         "headline": { "type": "string", "maxLength": 150 },
         "comment": { "type": "string", "maxLength": 2000 },
         "isVerified": { "type": "boolean" },
         "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
-        "createdAt": { "type": "string" }
+        "createdAt": { "type": "string", "maxLength": 64 }
       },
-      "required": ["id", "productId", "authorName", "rating", "comment", "status"]
+      "required": ["productId", "authorName", "rating", "comment"]
     },
     "PriceAlert": {
       "title": "PriceAlert",
       "description": "Price drop notification alert request",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "productId": { "type": "string" },
-        "email": { "type": "string" },
+        "id": { "type": "string", "maxLength": 128 },
+        "productId": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 150 },
         "targetPrice": { "type": "number" },
         "currentPrice": { "type": "number" },
         "status": { "type": "string", "enum": ["active", "triggered", "unsubscribed"] },
-        "createdAt": { "type": "string" }
+        "createdAt": { "type": "string", "maxLength": 64 }
       },
-      "required": ["id", "productId", "email", "targetPrice", "status"]
-    },
-    "User": {
-      "title": "User",
-      "description": "Admin or editor profile",
-      "type": "object",
-      "properties": {
-        "id": { "type": "string" },
-        "email": { "type": "string" },
-        "name": { "type": "string" },
-        "role": { "type": "string", "enum": ["OWNER", "ADMIN", "EDITOR"] },
-        "createdAt": { "type": "string" }
-      },
-      "required": ["id", "email", "role"]
+      "required": ["productId", "email", "targetPrice"]
     },
     "NewsletterSubscriber": {
       "title": "NewsletterSubscriber",
       "description": "Email newsletter subscriber for product deals and buying guides",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "email": { "type": "string" },
-        "source": { "type": "string" },
-        "frequency": { "type": "string" },
-        "createdAt": { "type": "string" }
+        "id": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 150 },
+        "country": { "type": "string", "maxLength": 16 },
+        "source": { "type": "string", "maxLength": 64 },
+        "frequency": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["active", "unsubscribed"] },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["email", "source", "createdAt"]
+    },
+    "User": {
+      "title": "User",
+      "description": "User profile",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 150 },
+        "name": { "type": "string", "maxLength": 100 },
+        "role": { "type": "string", "enum": ["USER", "EDITOR", "ADMIN", "OWNER"] },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["id", "email"]
+    },
+    "Admin": {
+      "title": "Admin",
+      "description": "Trusted administrator UID allowlist",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 150 },
+        "role": { "type": "string", "enum": ["OWNER", "ADMIN"] },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["uid", "email", "role"]
     }
   },
   "firestore": {
@@ -101,13 +160,25 @@
       "schema": "Product",
       "description": "Product catalog entries"
     },
+    "/products/{productId}/reviews/{reviewId}": {
+      "schema": "UserReview",
+      "description": "User reviews under a specific product"
+    },
     "/categories/{categoryId}": {
       "schema": "Category",
       "description": "Catalog categories"
     },
-    "/products/{productId}/reviews/{reviewId}": {
-      "schema": "UserReview",
-      "description": "User reviews under a specific product"
+    "/articles/{articleId}": {
+      "schema": "Article",
+      "description": "Editorial articles and reviews"
+    },
+    "/buying_guides/{guideId}": {
+      "schema": "BuyingGuide",
+      "description": "Curated buying guides"
+    },
+    "/media/{mediaId}": {
+      "schema": "Media",
+      "description": "Uploaded media library metadata"
     },
     "/price_alerts/{alertId}": {
       "schema": "PriceAlert",
@@ -119,7 +190,11 @@
     },
     "/users/{userId}": {
       "schema": "User",
-      "description": "User administrative profiles"
+      "description": "User profiles"
+    },
+    "/admins/{adminId}": {
+      "schema": "Admin",
+      "description": "Administrator role allowlist"
     }
   }
 }

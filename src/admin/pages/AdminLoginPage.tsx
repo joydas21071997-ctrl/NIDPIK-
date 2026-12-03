@@ -4,7 +4,7 @@ import { Logo } from '../../components/Logo';
 import { Lock, Mail, ArrowRight, AlertCircle, Eye, EyeOff } from 'lucide-react';
 
 export const AdminLoginPage: React.FC = () => {
-  const { loginAdmin, navigate, isAdminAuthenticated } = useApp();
+  const { loginAdmin, loginAdminWithGoogle, navigate, isAdminAuthenticated } = useApp();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -32,6 +32,19 @@ export const AdminLoginPage: React.FC = () => {
       navigate('/admin');
     } catch (err: any) {
       setError(err.message || 'Login failed. Please verify credentials.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    setError(null);
+    setLoading(true);
+    try {
+      await loginAdminWithGoogle();
+      navigate('/admin');
+    } catch (err: any) {
+      setError(err.message || 'Google sign-in failed.');
     } finally {
       setLoading(false);
     }
@@ -123,6 +136,21 @@ export const AdminLoginPage: React.FC = () => {
             )}
           </button>
         </form>
+
+        <div className="relative flex py-1 items-center">
+          <div className="grow border-t border-slate-200" />
+          <span className="shrink mx-3 text-[11px] font-semibold uppercase text-slate-400">or</span>
+          <div className="grow border-t border-slate-200" />
+        </div>
+
+        <button
+          type="button"
+          onClick={handleGoogleSignIn}
+          disabled={loading}
+          className="w-full py-2.5 px-4 bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 font-bold text-xs rounded-xl shadow-2xs transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+        >
+          <span>Continue with Google (Firebase Cloud)</span>
+        </button>
 
         {/* BACK TO SITE LINK */}
         <div className="text-center pt-2 border-t border-slate-100">

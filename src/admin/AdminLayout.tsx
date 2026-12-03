@@ -55,7 +55,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     return null;
   }
 
-  const navItems = [
+  const navItems: Array<{ label: string; path: string; icon: any; roles?: string[] }> = [
     { label: 'Dashboard', path: '/admin', icon: LayoutDashboard },
     { label: 'Blog Articles', path: '/admin/articles', icon: FileText },
     { label: 'Categories', path: '/admin/categories', icon: Layers },

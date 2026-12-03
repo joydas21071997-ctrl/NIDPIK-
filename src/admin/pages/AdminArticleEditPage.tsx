@@ -27,7 +27,7 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'content' | 'metadata' | 'embeds' | 'preview'>('content');
+  const [activeTab, setActiveTab] = useState<'content' | 'metadata' | 'embeds' | 'preview' | 'seo'>('content');
 
   const [formData, setFormData] = useState({
     title: '',

@@ -11,6 +11,15 @@ import { Product, Article, Category, BuyingGuide } from '../types';
  * Uploads a local file to Firebase Storage (with Base64 fallback if storage bucket rules are strict)
  * and saves media metadata directly in Cloud Firestore.
  */
+const ALLOWED_UPLOAD_TYPES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/jpg',
+  'image/webp',
+  'image/gif'
+]);
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+
 export async function uploadMediaToCloud(file: File): Promise<{
   id: string;
   url: string;
@@ -20,6 +29,13 @@ export async function uploadMediaToCloud(file: File): Promise<{
   sizeBytes: number;
   createdAt: string;
 }> {
+  if (!ALLOWED_UPLOAD_TYPES.has(file.type.toLowerCase())) {
+    throw new Error('Only PNG, JPG, WebP, or GIF image files are allowed.');
+  }
+  if (file.size > MAX_UPLOAD_BYTES) {
+    throw new Error('Image size must be 5MB or smaller.');
+  }
+
   const cleanName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_').toLowerCase();
   const timestamp = Date.now();
   const mediaId = `media_${timestamp}_${Math.random().toString(36).slice(2, 7)}`;
@@ -132,6 +148,7 @@ export async function syncAllCatalogToFirestore(onProgress?: (msg: string) => vo
     onProgress?.(`Syncing article: ${a.title}`);
     await setDoc(doc(db, 'articles', a.id), {
       ...a,
+      status: (a as any).status || 'PUBLISHED',
       syncedAt: new Date().toISOString()
     }, { merge: true });
     aCount++;

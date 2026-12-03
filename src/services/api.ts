@@ -22,16 +22,19 @@ const apiUnavailableError = (detail: string): Error => {
   return err;
 };
 
+let inMemoryAuthToken: string | null = null;
+
+export function setApiAuthToken(token: string | null): void {
+  inMemoryAuthToken = token && token !== 'cookie-session' ? token : null;
+}
+
 const getHeaders = (isFormData: boolean = false): HeadersInit => {
   const headers: Record<string, string> = {};
   if (!isFormData) {
     headers['Content-Type'] = 'application/json';
   }
-  const token = typeof window !== 'undefined'
-    ? (sessionStorage.getItem('nidpik_admin_token') || localStorage.getItem('nidpik_admin_token'))
-    : null;
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
+  if (inMemoryAuthToken) {
+    headers['Authorization'] = `Bearer ${inMemoryAuthToken}`;
   }
   return headers;
 };
@@ -39,7 +42,7 @@ const getHeaders = (isFormData: boolean = false): HeadersInit => {
 async function request<T>(
   endpoint: string,
   options: RequestInit = {},
-  expectJson: boolean = false
+  _expectJson: boolean = false
 ): Promise<T> {
   const isFormData = options.body instanceof FormData;
   const headers = {
@@ -49,6 +52,7 @@ async function request<T>(
 
   const response = await fetch(endpoint, {
     ...options,
+    credentials: 'same-origin',
     headers
   });
 
@@ -89,12 +93,12 @@ export const api = {
     search: (q: string) => request<any>(`/api/public/search?q=${encodeURIComponent(q)}`),
     updateLogo: (data: FormData | { dataUrl?: string; logoUrl?: string; resetDefault?: boolean }) => {
       if (data instanceof FormData) {
-        return request<any>('/api/public/update-logo', {
+        return request<any>('/api/admin/upload-logo', {
           method: 'POST',
           body: data
         });
       }
-      return request<any>('/api/public/update-logo', {
+      return request<any>('/api/admin/upload-logo', {
         method: 'POST',
         body: JSON.stringify(data)
       });
@@ -121,7 +125,7 @@ export const api = {
         body: JSON.stringify(data)
       }),
     changePassword: (data: { currentPassword: string; newPassword: string }) =>
-      request<{ success: boolean; message: string }>('/api/auth/change-password', {
+      request<{ success: boolean; message: string; token?: string }>('/api/auth/change-password', {
         method: 'POST',
         body: JSON.stringify(data)
       })
@@ -434,12 +438,10 @@ export const api = {
     uploadLogo: async (file: File) => {
       const formData = new FormData();
       formData.append('file', file);
-      const token = typeof window !== 'undefined'
-        ? (sessionStorage.getItem('nidpik_admin_token') || localStorage.getItem('nidpik_admin_token'))
-        : null;
       const res = await fetch('/api/admin/upload-logo', {
         method: 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: 'same-origin',
+        headers: inMemoryAuthToken ? { Authorization: `Bearer ${inMemoryAuthToken}` } : {},
         body: formData
       });
       if (!res.ok) {

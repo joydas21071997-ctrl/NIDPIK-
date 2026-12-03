@@ -31,7 +31,17 @@ export const Header: React.FC = () => {
   const [userEmail, setUserEmail] = useState<string | null>(null);
 
   useEffect(() => {
-    setUserEmail(localStorage.getItem('nidpik_user_email'));
+    let unsubscribe: (() => void) | undefined;
+    import('../firebase/config').then(({ auth }) => {
+      import('firebase/auth').then(({ onAuthStateChanged }) => {
+        unsubscribe = onAuthStateChanged(auth, (u) => {
+          setUserEmail(u?.email || null);
+        });
+      });
+    }).catch(() => {});
+    return () => {
+      if (unsubscribe) unsubscribe();
+    };
   }, [authModalOpen]);
 
   const isActive = (path: string) => {
