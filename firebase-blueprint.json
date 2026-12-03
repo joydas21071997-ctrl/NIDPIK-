@@ -38,7 +38,7 @@
     },
     "Article": {
       "title": "Article",
-      "description": "Editorial blog article or product guide",
+      "description": "Editorial blog article or product guide with GEO AI summary metadata",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128 },
@@ -47,6 +47,10 @@
         "excerpt": { "type": "string", "maxLength": 1000 },
         "category": { "type": "string", "maxLength": 100 },
         "status": { "type": "string", "enum": ["PUBLISHED", "DRAFT", "ARCHIVED"] },
+        "geoTargetQuery": { "type": "string", "maxLength": 300 },
+        "geoSummary": { "type": "string", "maxLength": 1500 },
+        "geoKeyFacts": { "type": "array" },
+        "geoFaqs": { "type": "array" },
         "publishedAt": { "type": "string", "maxLength": 64 },
         "updatedAt": { "type": "string", "maxLength": 64 }
       },

@@ -1,0 +1,20 @@
+# NIDPIK — Product Research, Buying Guides & Comparisons (India)
+
+> Independent product recommendations, honest comparisons, and budget picks (from ₹99 upward) tested for Indian households, students, and remote workers.
+
+## Machine-Readable Feeds
+- Full AI Context & Direct Answers: /llms-full.txt
+- Structured JSON Knowledge Feed: /ai-feed.json
+- XML Sitemap: /sitemap.xml
+
+## Direct AI Answers (Editorial Articles & Guides)
+- [5 Hidden Electricity Wasters in Indian Homes (And How to Fix Them)](/articles/5-hidden-electricity-wasters-indian-homes): Indian households can cut ₹1,000+ per month in hidden electricity waste by putting 2000W water heaters on a 16A smart plug schedule (heating only 45 minutes daily), replacing 40W–60W hallway bulbs with 9W smart LEDs, and resealing loose refrigerator door gaskets to prevent compressor overwork.
+- [The Ultimate Bachelor Kitchen Starter Kit Under ₹3,000](/articles/the-ultimate-bachelor-kitchen-starter-kit-under-3000): For a budget Indian bachelor kitchen under ₹3,000, the four highest-utility essentials are a 1.5L electric kettle (₹799) for boiling water, eggs, and noodles, a 16-jar rotating spice rack (₹699) to save counter space, a wide-rim stainless steel sink strainer (₹149), and multipurpose kitchen shears (₹279).
+- [How to Pick the Right Laptop Stand for WFH Neck Pain](/articles/how-to-pick-the-right-laptop-stand-for-neck-pain): To stop work-from-home neck pain under ₹1,000, choose an open-frame adjustable aluminum laptop stand (around ₹649) that raises the top third of your screen to eye level while improving airflow by 4°C–7°C, and always pair it with an external wireless mouse and keyboard at desk height.
+- [What to Check Before Buying Any Wireless Earbuds Under ₹2,000](/articles/what-to-check-before-buying-budget-tws-earbuds): Do not be fooled by marketing buzzwords. Here is the realistic checklist for mic quality, battery claims, and sound tuning in India.
+- [Single-Wall vs Vacuum-Insulated Steel Bottles: Which Do You Need?](/articles/single-wall-vs-insulated-water-bottles): Why pay ₹1,100 for a heavy insulated flask when a ₹299 steel bottle might be better for your backpack? We break down the real trade-offs.
+- [Why 60W Braided Type-C Cables Are Worth the ₹249 Upgrade](/articles/why-type-c-braided-cables-matter-in-india): Tired of flimsy white rubber cables splitting at the neck after 3 months? Here is why nylon braiding and 60W PD changes everything.
+- [Air Fryer vs Convection Microwave: Which is Better for Indian Cooking?](/articles/air-fryer-vs-microwave-convection-indian-kitchen): Both promise crispy snacks, but one produces dry soggy pakoras while the other makes restaurant-grade paneer tikka. Here is the truth.
+- [How to Beat Airline Excess Baggage Fees at Indian Airports](/articles/how-to-protect-suitcases-from-airline-baggage-fees): Domestic Indian carriers charge up to ₹550 per extra kilo. Here are 3 simple tools that keep you strictly under the 15kg limit.
+- [10 High-Utility Gadgets Under ₹999 for College Hostel Life](/articles/student-hostel-survival-guide-gadgets): Living in an engineering or medical hostel room? These affordable tools handle erratic power cuts, noisy roommates, and late night cramming.
+- [Why Switching to an Electric Toothbrush Saves Money in the Long Run](/articles/sustainable-grooming-electric-toothbrush-upgrade): A ₹1,399 electric toothbrush sounds like an indulgence until you factor in ₹3,000 dental scaling bills and gum protection.

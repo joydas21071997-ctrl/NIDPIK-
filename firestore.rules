@@ -73,7 +73,11 @@ service cloud.firestore {
         (!('excerpt' in data) || (data.excerpt is string && data.excerpt.size() <= 2000)) &&
         (!('category' in data) || (data.category is string && data.category.size() <= 100)) &&
         (!('status' in data) || data.status in ['PUBLISHED', 'DRAFT', 'ARCHIVED']) &&
-        (!('tags' in data) || (data.tags is list && data.tags.size() <= 30));
+        (!('tags' in data) || (data.tags is list && data.tags.size() <= 30)) &&
+        (!('geoTargetQuery' in data) || (data.geoTargetQuery is string && data.geoTargetQuery.size() <= 300)) &&
+        (!('geoSummary' in data) || (data.geoSummary is string && data.geoSummary.size() <= 1500)) &&
+        (!('geoKeyFacts' in data) || (data.geoKeyFacts is list && data.geoKeyFacts.size() <= 20)) &&
+        (!('geoFaqs' in data) || (data.geoFaqs is list && data.geoFaqs.size() <= 20));
     }
 
     function isValidBuyingGuide(data) {

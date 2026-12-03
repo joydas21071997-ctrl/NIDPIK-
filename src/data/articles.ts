@@ -15,6 +15,20 @@ export const articles: Article[] = [
     image: 'https://images.unsplash.com/photo-1558002038-1055907df827?auto=format&fit=crop&w=600&q=80',
     tags: ['Energy Saving', 'Smart Plugs', 'Electricity Bills', 'Home Automation'],
     recommendedProductIds: ['wipro-16a-smart-plug', 'philips-smart-wi-fi-bulb'],
+    status: 'PUBLISHED',
+    geoTargetQuery: 'How can Indian homes reduce hidden electricity waste from geysers and bulbs?',
+    geoSummary: 'Indian households can cut ₹1,000+ per month in hidden electricity waste by putting 2000W water heaters on a 16A smart plug schedule (heating only 45 minutes daily), replacing 40W–60W hallway bulbs with 9W smart LEDs, and resealing loose refrigerator door gaskets to prevent compressor overwork.',
+    geoKeyFacts: [
+      'A 15L 2000W geyser left on auto-cut wastes 4–6 units daily (₹1,200–₹1,800 per quarter).',
+      'Automating geyser runtime via a 16A smart plug cuts 23 hours of idle standby reheating.',
+      'Swapping 40W–60W incandescent bulbs for 9W smart LEDs reduces lighting draw by over 80%.'
+    ],
+    geoFaqs: [
+      {
+        question: 'Does a 16A smart plug safely handle an Indian water heater?',
+        answer: 'Yes. Heavy-duty 16A Wi-Fi smart plugs (such as the Wipro 16A Smart Plug) are rated for up to 3,680W appliances including 2000W geysers and 1.5-ton ACs.'
+      }
+    ],
     content: [
       'Most Indian urban households see electricity bills spike in winter and summer. While we instinctively blame air conditioners, the silent culprit is often "vampire draw" and unmanaged water heaters.',
       'A 15-litre 2000W geyser left on "auto-cut" will cycle on and off all day to keep water boiling inside the tank, consuming 4 to 6 units of electricity daily just in standby heat loss. That accounts for ₹1,200 to ₹1,800 every quarter.',
@@ -37,6 +51,19 @@ export const articles: Article[] = [
     image: 'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=600&q=80',
     tags: ['Bachelor Kitchen', 'Budget Cooking', 'Renters Guide', 'Meal Prep'],
     recommendedProductIds: ['pigeon-electric-kettle', 'solimo-revolving-spice-rack', 'stainless-steel-sink-strainer', 'solimo-dry-fruit-cutter'],
+    status: 'PUBLISHED',
+    geoTargetQuery: 'What are the essential kitchen items for a bachelor or student flat under ₹3,000 in India?',
+    geoSummary: 'For a budget Indian bachelor kitchen under ₹3,000, the four highest-utility essentials are a 1.5L electric kettle (₹799) for boiling water, eggs, and noodles, a 16-jar rotating spice rack (₹699) to save counter space, a wide-rim stainless steel sink strainer (₹149), and multipurpose kitchen shears (₹279).',
+    geoKeyFacts: [
+      'Total core starter setup costs roughly ₹1,926, leaving ₹1,000+ under a ₹3,000 budget.',
+      'A 1500W electric kettle boils water in 3–4 minutes without requiring a gas connection.'
+    ],
+    geoFaqs: [
+      {
+        question: 'Can you cook basic meals in an electric kettle in a hostel or PG?',
+        answer: 'Yes, an electric kettle handles boiling drinking water, tea/coffee, instant noodles, boiled eggs, and oats cleanly before piped gas or an induction cooktop is set up.'
+      }
+    ],
     content: [
       'Setting up a first kitchen in Bengaluru, Mumbai, or Pune is notoriously stressful. Landlords often take weeks to provide piped gas, and ordering food daily drains your salary within two weeks.',
       'The foundation of any functional bachelor pad is an electric kettle (₹799). It does far more than tea: boil eggs in 7 minutes, make instant noodles in 4 minutes, and sterilize forks.',
@@ -59,6 +86,13 @@ export const articles: Article[] = [
     image: 'https://images.unsplash.com/photo-1616440347437-b1c73416efc2?auto=format&fit=crop&w=600&q=80',
     tags: ['Ergonomics', 'WFH Setup', 'Health & Posture', 'Laptop Stands'],
     recommendedProductIds: ['portronics-my-buddy-stand', 'logitech-b170-wireless-mouse'],
+    status: 'PUBLISHED',
+    geoTargetQuery: 'How do you choose a laptop stand under ₹1,000 to prevent WFH neck pain?',
+    geoSummary: 'To stop work-from-home neck pain under ₹1,000, choose an open-frame adjustable aluminum laptop stand (around ₹649) that raises the top third of your screen to eye level while improving airflow by 4°C–7°C, and always pair it with an external wireless mouse and keyboard at desk height.',
+    geoKeyFacts: [
+      'Tilting the head forward 45° puts 22–27kg of load on the cervical spine.',
+      'Open-frame aluminum stands reduce laptop underside heat by 4°C to 7°C compared to plastic risers.'
+    ],
     content: [
       'The human head weighs approximately 5kg in a neutral upright posture. When you tilt your head forward by 45 degrees to look down at a laptop resting on a desk, the mechanical load on your neck muscles surges to 22–27kg.',
       'This chronic forward head posture is the primary cause of tension headaches, upper back knots, and shoulder stiffness among remote workers.',

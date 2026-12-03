@@ -11,7 +11,10 @@ import {
   AlertCircle,
   Eye,
   Plus,
-  Trash2
+  Trash2,
+  Bot,
+  HelpCircle,
+  Check
 } from 'lucide-react';
 import { saveArticleToFirestore } from '../../services/firebaseSync';
 
@@ -27,7 +30,7 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'content' | 'metadata' | 'embeds' | 'preview' | 'seo'>('content');
+  const [activeTab, setActiveTab] = useState<'content' | 'metadata' | 'embeds' | 'preview' | 'seo' | 'geo'>('content');
 
   const [formData, setFormData] = useState({
     title: '',
@@ -44,10 +47,17 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
     seoTitle: '',
     seoDescription: '',
     canonicalUrl: '',
-    ogImage: ''
+    ogImage: '',
+    geoTargetQuery: '',
+    geoSummary: '',
+    geoKeyFacts: [] as string[],
+    geoFaqs: [] as { question: string; answer: string }[]
   });
 
   const [newTag, setNewTag] = useState('');
+  const [newGeoFact, setNewGeoFact] = useState('');
+  const [newFaqQuestion, setNewFaqQuestion] = useState('');
+  const [newFaqAnswer, setNewFaqAnswer] = useState('');
 
   useEffect(() => {
     if (!isNew && articleId) {
@@ -59,18 +69,22 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
               title: art.title || '',
               slug: art.slug || '',
               excerpt: art.excerpt || '',
-              content: art.content || '',
-              coverImage: art.coverImage || '',
+              content: typeof art.content === 'string' ? art.content : (Array.isArray(art.content) ? art.content.join('\n\n') : ''),
+              coverImage: art.coverImage || art.image || '',
               category: art.category || 'Guides',
               authorId: art.authorId || art.author?.id || 'rahul-mehta',
-              readTime: art.readTime || '5 min read',
+              readTime: art.readTime || art.readingTime || '5 min read',
               tags: art.tags || [],
               status: art.status || 'PUBLISHED',
-              relatedProductIds: art.relatedProductIds || [],
+              relatedProductIds: art.relatedProductIds || art.recommendedProductIds || [],
               seoTitle: art.seoTitle || '',
               seoDescription: art.seoDescription || '',
               canonicalUrl: art.canonicalUrl || '',
-              ogImage: art.ogImage || ''
+              ogImage: art.ogImage || '',
+              geoTargetQuery: art.geoTargetQuery || '',
+              geoSummary: art.geoSummary || '',
+              geoKeyFacts: Array.isArray(art.geoKeyFacts) ? art.geoKeyFacts : [],
+              geoFaqs: Array.isArray(art.geoFaqs) ? art.geoFaqs : []
             });
           }
         })
@@ -86,14 +100,18 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
               coverImage: localArt.coverImage || localArt.image || '',
               category: localArt.category || 'Guides',
               authorId: localArt.authorId || localArt.author?.id || 'rahul-mehta',
-              readTime: localArt.readTime || localArt.readTimeMinutes ? `${localArt.readTimeMinutes} min read` : '5 min read',
+              readTime: localArt.readTime || localArt.readingTime || (localArt.readTimeMinutes ? `${localArt.readTimeMinutes} min read` : '5 min read'),
               tags: Array.isArray(localArt.tags) ? localArt.tags : [],
               status: (localArt.status as any) || 'PUBLISHED',
-              relatedProductIds: Array.isArray(localArt.relatedProductIds) ? localArt.relatedProductIds : [],
+              relatedProductIds: Array.isArray(localArt.relatedProductIds) ? localArt.relatedProductIds : (Array.isArray(localArt.recommendedProductIds) ? localArt.recommendedProductIds : []),
               seoTitle: localArt.seoTitle || localArt.title || '',
               seoDescription: localArt.seoDescription || localArt.excerpt || '',
               canonicalUrl: localArt.canonicalUrl || '',
-              ogImage: localArt.ogImage || localArt.image || ''
+              ogImage: localArt.ogImage || localArt.image || '',
+              geoTargetQuery: localArt.geoTargetQuery || '',
+              geoSummary: localArt.geoSummary || '',
+              geoKeyFacts: Array.isArray(localArt.geoKeyFacts) ? localArt.geoKeyFacts : [],
+              geoFaqs: Array.isArray(localArt.geoFaqs) ? localArt.geoFaqs : []
             });
           } else {
             setError(err.message || 'Article not found');
@@ -141,30 +159,55 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
         ? formData.content.split('\n\n').filter(Boolean)
         : formData.content;
 
+      const cleanSlug = (formData.slug || formData.title)
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9\s-]/g, '')
+        .replace(/\s+/g, '-')
+        .replace(/-+/g, '-')
+        .replace(/^-+|-+$/g, '') || `article-${Date.now()}`;
+
+      const targetId = isNew ? cleanSlug : articleId!;
+      const categorySlug = formData.category
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9\s-]/g, '')
+        .replace(/\s+/g, '-') || 'guides';
+
+      const todayStr = new Date().toISOString().split('T')[0];
+
       const payload = {
         ...formData,
+        id: targetId,
+        slug: cleanSlug,
+        categorySlug,
+        image: formData.coverImage,
+        readingTime: formData.readTime,
         content: paragraphs,
+        recommendedProductIds: formData.relatedProductIds,
+        geoTargetQuery: formData.geoTargetQuery.trim(),
+        geoSummary: formData.geoSummary.trim(),
+        geoKeyFacts: formData.geoKeyFacts.map((f) => f.trim()).filter(Boolean),
+        geoFaqs: formData.geoFaqs.filter((faq) => faq.question.trim() && faq.answer.trim()),
         author: selectedAuthor,
-        publishedAt: new Date().toISOString().split('T')[0]
+        publishedAt: todayStr,
+        updatedAt: todayStr
       };
 
-      let res;
+      await saveArticleToFirestore(payload);
+
       if (isNew) {
-        res = await api.articles.create(payload);
-        if (res && res.id) {
-          await saveArticleToFirestore({ ...payload, id: res.id }).catch(() => {});
-        }
-        setSuccessMsg(formData.status === 'PUBLISHED' ? 'Article published successfully!' : 'Draft saved successfully!');
+        await api.articles.create(payload).catch(() => null);
+        setSuccessMsg(formData.status === 'PUBLISHED' ? 'Article published to Cloud Firestore!' : 'Draft saved to Cloud Firestore!');
       } else {
-        res = await api.articles.update(articleId!, payload);
-        await saveArticleToFirestore({ ...payload, id: articleId }).catch(() => {});
-        setSuccessMsg(formData.status === 'PUBLISHED' ? 'Article published successfully!' : 'Draft saved successfully!');
+        await api.articles.update(targetId, payload).catch(() => null);
+        setSuccessMsg(formData.status === 'PUBLISHED' ? 'Article updated and published to Cloud Firestore!' : 'Draft updated in Cloud Firestore!');
       }
 
       await refreshPublicData();
 
-      if (isNew && res && res.id) {
-        setTimeout(() => navigate(`/admin/articles/${res.id}`), 800);
+      if (isNew) {
+        setTimeout(() => navigate(`/admin/articles/${targetId}`), 800);
       }
     } catch (err: any) {
       setError(err.message || 'Failed to save article');
@@ -258,6 +301,7 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
             { id: 'metadata', label: 'Author & Metadata' },
             { id: 'embeds', label: 'Embedded Products' },
             { id: 'seo', label: '🎯 SEO & Ranking Analyzer' },
+            { id: 'geo', label: '🤖 GEO (AI Search)' },
             { id: 'preview', label: 'Live Preview' }
           ].map((tab) => (
             <button
@@ -722,6 +766,278 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
           );
         })()}
 
+        {/* TAB: GEO (GENERATIVE ENGINE SEO OPTIMIZATION) */}
+        {activeTab === 'geo' && (() => {
+          const summaryWords = formData.geoSummary.trim()
+            ? formData.geoSummary.trim().split(/\s+/).length
+            : 0;
+          const hasSummary = summaryWords >= 20 && summaryWords <= 120;
+          const hasTargetQuery = formData.geoTargetQuery.trim().length >= 10;
+          const hasKeyFacts = formData.geoKeyFacts.length >= 2;
+          const hasFaqs = formData.geoFaqs.length >= 1;
+
+          const geoScore =
+            (hasSummary ? 40 : summaryWords > 0 ? 20 : 0) +
+            (hasTargetQuery ? 20 : 0) +
+            (hasKeyFacts ? 20 : formData.geoKeyFacts.length === 1 ? 10 : 0) +
+            (hasFaqs ? 20 : 0);
+
+          const geoBadgeColor =
+            geoScore >= 80
+              ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+              : geoScore >= 40
+              ? 'text-amber-700 bg-amber-50 border-amber-200'
+              : 'text-rose-700 bg-rose-50 border-rose-200';
+
+          return (
+            <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-2xs space-y-6 max-w-3xl mx-auto">
+              {/* HEADER */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 bg-gradient-to-br from-blue-50/80 via-indigo-50/60 to-slate-50 border border-blue-200/80 rounded-2xl">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <Bot className="w-5 h-5 text-blue-600" />
+                    <h3 className="text-sm font-extrabold text-slate-900">
+                      Generative Engine Optimization (GEO) for AI Search
+                    </h3>
+                  </div>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    Google Gemini, ChatGPT, Perplexity ও AI Overviews-এর জন্য সরাসরি ছোট উত্তর (Quick Answer), মূল তথ্য ও FAQ সেট করুন যাতে AI সার্চ করলে আপনার ওয়েবসাইট থেকেই উত্তর ফেচ করতে পারে।
+                  </p>
+                </div>
+
+                <div className={`px-4 py-2.5 rounded-2xl border flex items-center gap-2.5 shrink-0 ${geoBadgeColor}`}>
+                  <span className="text-2xl font-black">{geoScore}%</span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider">
+                    AI Ready
+                  </span>
+                </div>
+              </div>
+
+              {/* 1. TARGET AI QUERY */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-slate-800">
+                    1. Target AI Search Question (মানুষ AI-তে যেভাবে প্রশ্ন করবে)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (formData.title.trim()) {
+                        setFormData((prev) => ({
+                          ...prev,
+                          geoTargetQuery: prev.title.trim().endsWith('?')
+                            ? prev.title.trim()
+                            : `What should I know about ${prev.title.trim()}?`
+                        }));
+                      }
+                    }}
+                    className="text-[11px] font-bold text-blue-600 hover:underline flex items-center gap-1 cursor-pointer"
+                  >
+                    <Sparkles className="w-3 h-3" /> Auto from Title
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  maxLength={300}
+                  value={formData.geoTargetQuery}
+                  onChange={(e) => setFormData({ ...formData, geoTargetQuery: e.target.value })}
+                  placeholder="e.g. Which is the best electric kettle under ₹1,000 in India?"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:bg-white focus:outline-none focus:border-blue-500"
+                />
+              </div>
+
+              {/* 2. QUICK DIRECT ANSWER */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <label className="text-xs font-bold text-slate-800">
+                    2. GEO Quick Answer / AI Direct Summary (মূল ছোট্ট উত্তর — 35 থেকে 75 শব্দ আদর্শ)
+                  </label>
+                  <span
+                    className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
+                      summaryWords >= 35 && summaryWords <= 75
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : summaryWords > 0
+                        ? 'bg-amber-50 text-amber-700 border-amber-200'
+                        : 'bg-slate-100 text-slate-500 border-slate-200'
+                    }`}
+                  >
+                    {summaryWords} words
+                  </span>
+                </div>
+                <textarea
+                  rows={4}
+                  maxLength={1500}
+                  value={formData.geoSummary}
+                  onChange={(e) => setFormData({ ...formData, geoSummary: e.target.value })}
+                  placeholder="Write a crisp, factual 2-3 sentence direct answer here with exact prices, specs, and clear recommendation so Gemini & ChatGPT can quote it immediately..."
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs leading-relaxed font-medium focus:bg-white focus:outline-none focus:border-blue-500"
+                />
+                <p className="text-[11px] text-slate-500">
+                  Tip: Avoid fluff. Start directly with the answer (e.g., product name, ₹ price, key reason). This is embedded into Schema.org JSON-LD, Speakable metadata, `/llms.txt`, and `/ai-feed.json`.
+                </p>
+              </div>
+
+              {/* 3. KEY FACTUAL TAKEAWAYS */}
+              <div className="space-y-3 pt-2 border-t border-slate-100">
+                <div>
+                  <label className="text-xs font-bold text-slate-800 block">
+                    3. Key Factual Bullet Points (AI সাইটেশনের জন্য সংক্ষিপ্ত তথ্য ও সংখ্যা)
+                  </label>
+                  <p className="text-[11px] text-slate-500">
+                    Add 2–5 short, verifiable facts with numbers, specs, or budget figures.
+                  </p>
+                </div>
+
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newGeoFact}
+                    onChange={(e) => setNewGeoFact(e.target.value)}
+                    placeholder="e.g. Consumes 1500W power and boils 1.5L water in under 4 minutes."
+                    className="flex-1 px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-none focus:border-blue-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const clean = newGeoFact.trim();
+                      if (clean && formData.geoKeyFacts.length < 20) {
+                        setFormData((prev) => ({
+                          ...prev,
+                          geoKeyFacts: [...prev.geoKeyFacts, clean]
+                        }));
+                        setNewGeoFact('');
+                      }
+                    }}
+                    className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Add Fact
+                  </button>
+                </div>
+
+                {formData.geoKeyFacts.length > 0 && (
+                  <div className="space-y-2">
+                    {formData.geoKeyFacts.map((fact, idx) => (
+                      <div
+                        key={idx}
+                        className="flex items-center justify-between gap-3 p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs"
+                      >
+                        <div className="flex items-center gap-2 text-slate-800">
+                          <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          <span>{fact}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFormData((prev) => ({
+                              ...prev,
+                              geoKeyFacts: prev.geoKeyFacts.filter((_, i) => i !== idx)
+                            }))
+                          }
+                          className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                          title="Remove fact"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* 4. CONVERSATIONAL FAQ PAIRS */}
+              <div className="space-y-3 pt-2 border-t border-slate-100">
+                <div>
+                  <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                    <HelpCircle className="w-3.5 h-3.5 text-blue-600" />
+                    <span>4. AI Q&amp;A / FAQ Schema Builder (প্রশ্ন ও ছোট উত্তর)</span>
+                  </label>
+                  <p className="text-[11px] text-slate-500">
+                    Automatically outputs Schema.org <code className="font-mono text-slate-700">FAQPage</code> structured data for Google &amp; AI assistants.
+                  </p>
+                </div>
+
+                <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-2.5">
+                  <input
+                    type="text"
+                    value={newFaqQuestion}
+                    onChange={(e) => setNewFaqQuestion(e.target.value)}
+                    placeholder="Question (e.g. Is an electric kettle safe for daily hostel use?)"
+                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-blue-500"
+                  />
+                  <textarea
+                    rows={2}
+                    value={newFaqAnswer}
+                    onChange={(e) => setNewFaqAnswer(e.target.value)}
+                    placeholder="Direct 1-2 sentence factual answer..."
+                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-blue-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const q = newFaqQuestion.trim();
+                      const a = newFaqAnswer.trim();
+                      if (q && a && formData.geoFaqs.length < 20) {
+                        setFormData((prev) => ({
+                          ...prev,
+                          geoFaqs: [...prev.geoFaqs, { question: q, answer: a }]
+                        }));
+                        setNewFaqQuestion('');
+                        setNewFaqAnswer('');
+                      }
+                    }}
+                    className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Add FAQ Pair
+                  </button>
+                </div>
+
+                {formData.geoFaqs.length > 0 && (
+                  <div className="space-y-2">
+                    {formData.geoFaqs.map((faq, idx) => (
+                      <div
+                        key={idx}
+                        className="p-3 bg-white border border-slate-200 rounded-xl flex items-start justify-between gap-3 text-xs"
+                      >
+                        <div className="space-y-1">
+                          <div className="font-bold text-slate-900">Q: {faq.question}</div>
+                          <div className="text-slate-600">A: {faq.answer}</div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFormData((prev) => ({
+                              ...prev,
+                              geoFaqs: prev.geoFaqs.filter((_, i) => i !== idx)
+                            }))
+                          }
+                          className="p-1 text-slate-400 hover:text-rose-600 shrink-0 cursor-pointer"
+                          title="Remove FAQ"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* 5. LIVE AI EXTRACTION PREVIEW */}
+              <div className="p-4 bg-slate-900 text-slate-100 rounded-2xl space-y-2">
+                <div className="flex items-center justify-between text-[11px] font-mono text-blue-300">
+                  <span>AI Engine Extract Preview (/llms.txt &amp; JSON-LD)</span>
+                  <span>Status: {formData.status}</span>
+                </div>
+                <div className="text-xs font-bold text-white">
+                  {formData.geoTargetQuery || formData.title || 'Article Headline'}
+                </div>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  {formData.geoSummary || formData.excerpt || 'Enter a Quick Direct Answer above to see how Gemini and ChatGPT read it.'}
+                </p>
+              </div>
+            </div>
+          );
+        })()}
+
         {/* TAB 4: PREVIEW */}
         {activeTab === 'preview' && (
           <div className="bg-white p-8 rounded-2xl border border-slate-200 shadow-2xs space-y-6 max-w-3xl mx-auto">
@@ -730,6 +1046,14 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
               <h1 className="text-2xl font-black text-slate-900 leading-tight">{formData.title || 'Article Title'}</h1>
               <p className="text-sm text-slate-600 italic">{formData.excerpt}</p>
             </div>
+            {formData.geoSummary && (
+              <div className="p-4 bg-blue-50/70 border border-blue-200 rounded-2xl space-y-1.5">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-blue-700 block">
+                  Quick Answer (GEO Snapshot)
+                </span>
+                <p className="text-xs text-slate-800 leading-relaxed font-medium">{formData.geoSummary}</p>
+              </div>
+            )}
             {formData.coverImage && (
               <div className="w-full h-64 rounded-2xl overflow-hidden bg-slate-100">
                 <img src={formData.coverImage} alt="Cover" className="w-full h-full object-cover" />

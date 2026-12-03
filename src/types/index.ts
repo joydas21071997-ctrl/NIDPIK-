@@ -114,6 +114,11 @@ export interface Review {
   finalRatingText: string;
 }
 
+export interface ArticleFaqItem {
+  question: string;
+  answer: string;
+}
+
 export interface Article {
   id: string;
   title: string;
@@ -126,9 +131,19 @@ export interface Article {
   updatedAt: string;
   readingTime: string;
   image: string;
+  coverImage?: string;
   content: string[];
   tags: string[];
   recommendedProductIds?: string[];
+  status?: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED' | string;
+  seoTitle?: string;
+  seoDescription?: string;
+  canonicalUrl?: string;
+  ogImage?: string;
+  geoTargetQuery?: string;
+  geoSummary?: string;
+  geoKeyFacts?: string[];
+  geoFaqs?: ArticleFaqItem[];
 }
 
 export interface ProblemCollection {

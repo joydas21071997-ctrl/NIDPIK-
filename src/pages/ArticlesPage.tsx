@@ -1,15 +1,18 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { articles, getArticleBySlug, getAuthorById, getProductBySlug } from '../data';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { DisclosureBox } from '../components/DisclosureBox';
 import { ProductCard } from '../components/ProductCard';
-import { safeOpenExternal } from '../utils/url';
-import { FileText, ArrowRight, ArrowLeft, Tag, Calendar, Search, Clock, RotateCcw, Share2, Check, Copy, MessageCircle, Twitter, CheckCircle2 } from 'lucide-react';
+import { safeOpenExternal, sanitizeImageSrc } from '../utils/url';
+import { FileText, ArrowRight, ArrowLeft, Tag, Calendar, Search, Clock, RotateCcw, Share2, Check, Copy, MessageCircle, Twitter, CheckCircle2, Sparkles, HelpCircle } from 'lucide-react';
 
 export const ArticlesPage: React.FC = () => {
   const { navigate, articles: contextArticles } = useApp();
-  const allArticles = contextArticles && contextArticles.length > 0 ? contextArticles : articles;
+  const allArticles = useMemo(() => {
+    const base = contextArticles && contextArticles.length > 0 ? contextArticles : articles;
+    return base.filter((a) => !a.status || a.status === 'PUBLISHED' || a.status === 'active');
+  }, [contextArticles]);
 
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -289,6 +292,90 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ slug }) =>
   const allAuthors = contextAuthors && contextAuthors.length > 0 ? contextAuthors : [];
   const author = allAuthors.find((a) => a.id === article.authorId) || getAuthorById(article.authorId);
 
+  const heroImage = sanitizeImageSrc(article.image || article.coverImage, 'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=800&q=80');
+  const articleParagraphs = Array.isArray(article.content)
+    ? article.content
+    : typeof (article as any).content === 'string'
+    ? String((article as any).content).split('\n\n').filter(Boolean)
+    : [];
+  const geoSummary = article.geoSummary?.trim() || '';
+  const geoTargetQuery = article.geoTargetQuery?.trim() || '';
+  const geoKeyFacts = Array.isArray(article.geoKeyFacts) ? article.geoKeyFacts.filter(Boolean) : [];
+  const geoFaqs = Array.isArray(article.geoFaqs) ? article.geoFaqs.filter((f) => f?.question && f?.answer) : [];
+
+  useEffect(() => {
+    const seoTitle = article.seoTitle?.trim() || `${article.title} | NIDPIK`;
+    const seoDesc = article.seoDescription?.trim() || geoSummary || article.excerpt;
+    const prevTitle = document.title;
+    document.title = seoTitle;
+
+    const setMeta = (selector: string, attr: 'name' | 'property', key: string, value: string) => {
+      let el = document.querySelector(selector) as HTMLMetaElement | null;
+      if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute(attr, key);
+        document.head.appendChild(el);
+      }
+      el.setAttribute('content', value);
+    };
+
+    setMeta('meta[name="description"]', 'name', 'description', seoDesc);
+    setMeta('meta[property="og:title"]', 'property', 'og:title', seoTitle);
+    setMeta('meta[property="og:description"]', 'property', 'og:description', seoDesc);
+    setMeta('meta[property="og:type"]', 'property', 'og:type', 'article');
+
+    return () => {
+      document.title = prevTitle;
+    };
+  }, [article.title, article.seoTitle, article.seoDescription, article.excerpt, geoSummary]);
+
+  const canonicalHref =
+    article.canonicalUrl?.trim() ||
+    (typeof window !== 'undefined' ? `${window.location.origin}/articles/${article.slug}` : `https://nidpik.com/articles/${article.slug}`);
+
+  const structuredSchemas: Record<string, any>[] = [
+    {
+      '@context': 'https://schema.org',
+      '@type': 'Article',
+      headline: article.title,
+      description: article.seoDescription?.trim() || geoSummary || article.excerpt,
+      abstract: geoSummary || article.excerpt,
+      image: heroImage ? [heroImage] : undefined,
+      datePublished: article.publishedAt,
+      dateModified: article.updatedAt || article.publishedAt,
+      mainEntityOfPage: canonicalHref,
+      keywords: (article.tags || []).join(', '),
+      author: {
+        '@type': 'Person',
+        name: author?.name || 'NIDPIK Editorial Team'
+      },
+      publisher: {
+        '@type': 'Organization',
+        name: 'NIDPIK',
+        url: 'https://nidpik.com'
+      },
+      speakable: {
+        '@type': 'SpeakableSpecification',
+        cssSelector: ['.geo-quick-answer']
+      }
+    }
+  ];
+
+  if (geoFaqs.length > 0) {
+    structuredSchemas.push({
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: geoFaqs.map((faq) => ({
+        '@type': 'Question',
+        name: faq.question,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: faq.answer
+        }
+      }))
+    });
+  }
+
   const allProducts = contextProducts && contextProducts.length > 0 ? contextProducts : [];
   const recommendedProducts = (article.recommendedProductIds || [])
     .map((id) => allProducts.find((p) => p.id === id || p.slug === id) || getProductBySlug(id))
@@ -338,6 +425,14 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ slug }) =>
 
   return (
     <div className="max-w-3xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6 sm:space-y-8 overflow-hidden text-left">
+      {/* Schema.org Article + Speakable + FAQPage JSON-LD for Search & AI Engines */}
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(structuredSchemas.length === 1 ? structuredSchemas[0] : structuredSchemas).replace(/</g, '\\u003c')
+        }}
+      />
+
       {/* BREADCRUMBS */}
       <Breadcrumbs
         items={[
@@ -445,7 +540,7 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ slug }) =>
       <figure className="space-y-2">
         <div className="rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xs border border-slate-200 aspect-16/9 sm:aspect-16/10 bg-slate-100 relative">
           <img
-            src={article.image}
+            src={heroImage}
             alt={article.title}
             className="w-full h-full object-cover"
           />
@@ -455,9 +550,50 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ slug }) =>
       {/* EDITORIAL DISCLOSURE */}
       <DisclosureBox compact={true} />
 
+      {/* GEO QUICK ANSWER / AI DIRECT SUMMARY CARD */}
+      {(geoSummary || geoKeyFacts.length > 0) && (
+        <section
+          aria-label="Quick Answer"
+          className="geo-quick-answer p-4 sm:p-5 bg-gradient-to-br from-blue-50/90 to-slate-50 rounded-2xl border border-blue-200/90 shadow-2xs space-y-3"
+        >
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-blue-700">
+              <Sparkles className="w-3.5 h-3.5 text-blue-600" />
+              Quick Answer
+            </span>
+            <span className="text-[10px] font-semibold text-slate-500">
+              Updated {article.updatedAt || article.publishedAt}
+            </span>
+          </div>
+
+          {geoTargetQuery && (
+            <h2 className="text-sm sm:text-base font-bold text-slate-900 leading-snug">
+              {geoTargetQuery}
+            </h2>
+          )}
+
+          {geoSummary && (
+            <p className="text-xs sm:text-sm text-slate-800 leading-relaxed font-medium">
+              {geoSummary}
+            </p>
+          )}
+
+          {geoKeyFacts.length > 0 && (
+            <ul className="space-y-1.5 pt-2 border-t border-blue-200/60">
+              {geoKeyFacts.map((fact, idx) => (
+                <li key={idx} className="flex items-start gap-2 text-xs text-slate-700 leading-relaxed">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                  <span>{fact}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
       {/* ARTICLE BODY PROSE */}
       <article className="space-y-4 sm:space-y-5 text-slate-800 text-[15px] sm:text-base leading-relaxed sm:leading-7">
-        {article.content.map((paragraph, index) => {
+        {articleParagraphs.map((paragraph, index) => {
           // If paragraph begins with check/tip/step, style as a callout card
           const isCallout =
             paragraph.startsWith('Check #') ||
@@ -486,6 +622,24 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ slug }) =>
           );
         })}
       </article>
+
+      {/* FREQUENTLY ASKED QUESTIONS (GEO FAQ SECTION) */}
+      {geoFaqs.length > 0 && (
+        <section aria-label="Frequently Asked Questions" className="pt-6 border-t border-slate-200 space-y-3">
+          <h2 className="text-base sm:text-xl font-bold text-slate-900 flex items-center gap-2">
+            <HelpCircle className="w-5 h-5 text-blue-600" />
+            <span>Quick Answers &amp; FAQs</span>
+          </h2>
+          <dl className="space-y-3">
+            {geoFaqs.map((faq, idx) => (
+              <div key={idx} className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-1.5">
+                <dt className="text-xs sm:text-sm font-bold text-slate-900">{faq.question}</dt>
+                <dd className="text-xs sm:text-sm text-slate-700 leading-relaxed">{faq.answer}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
 
       {/* RECOMMENDED PRODUCTS EMBED */}
       {recommendedProducts.length > 0 && (

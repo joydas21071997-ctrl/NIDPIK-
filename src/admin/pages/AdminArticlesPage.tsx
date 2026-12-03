@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AdminLayout } from '../AdminLayout';
 import { useApp } from '../../context/AppContext';
 import { api } from '../../services/api';
+import { deleteArticleFromFirestore } from '../../services/firebaseSync';
 import {
   FileText,
   Plus,
@@ -25,11 +26,11 @@ export const AdminArticlesPage: React.FC = () => {
     try {
       setLoading(true);
       setError(null);
-      const data = await api.articles.getAll();
-      if (Array.isArray(data)) {
+      const data = await api.articles.getAll().catch(() => []);
+      if (Array.isArray(data) && data.length > 0) {
         setArticles(data);
-      } else if (appArticles && appArticles.length > 0) {
-        setArticles(appArticles);
+      } else {
+        setArticles(appArticles || []);
       }
     } catch (err: any) {
       if (appArticles && appArticles.length > 0) {
@@ -57,9 +58,10 @@ export const AdminArticlesPage: React.FC = () => {
   const handleDelete = async (id: string, title: string) => {
     if (!window.confirm(`Delete article "${title}"?`)) return;
     try {
-      await api.articles.delete(id);
+      await deleteArticleFromFirestore(id).catch(() => {});
+      await api.articles.delete(id).catch(() => {});
       setArticles(prev => prev.filter(a => a.id !== id));
-      refreshPublicData();
+      await refreshPublicData();
     } catch (err: any) {
       alert(`Error deleting: ${err.message}`);
     }
