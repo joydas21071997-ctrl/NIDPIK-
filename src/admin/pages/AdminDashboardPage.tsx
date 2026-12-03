@@ -21,7 +21,8 @@ import {
   Archive,
   ArrowUpRight,
   ShieldCheck,
-  Search
+  Search,
+  Mail
 } from 'lucide-react';
 
 export const AdminDashboardPage: React.FC = () => {
