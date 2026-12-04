@@ -10,7 +10,7 @@ export const ProblemsPage: React.FC = () => {
   const { navigate } = useApp();
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8 w-full min-w-0 overflow-x-clip">
       <Breadcrumbs items={[{ label: 'Problem-Based Discovery' }]} />
 
       <div className="space-y-2">
@@ -98,7 +98,7 @@ export const ProblemDetailPage: React.FC<ProblemDetailPageProps> = ({ slug }) =>
     .filter(Boolean);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10 text-left">
+    <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8 sm:space-y-10 w-full min-w-0 overflow-x-clip text-left">
       <Breadcrumbs
         items={[
           { label: 'Problem Discovery', href: '/problems' },

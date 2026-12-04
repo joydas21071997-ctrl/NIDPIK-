@@ -5,7 +5,7 @@ import { authors } from '../data/authors';
 
 export const AboutPage: React.FC = () => {
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10 text-left">
+    <div className="max-w-4xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8 sm:space-y-10 w-full min-w-0 overflow-x-clip text-left">
       <Breadcrumbs items={[{ label: 'About NIDPIK' }]} />
 
       <div className="space-y-4">
@@ -38,26 +38,26 @@ export const AboutPage: React.FC = () => {
       {/* CORE PHILOSOPHY */}
       <div className="bg-gradient-to-br from-blue-50 to-indigo-50/50 rounded-3xl p-6 sm:p-8 border border-blue-100 space-y-4">
         <h2 className="text-xl font-bold text-slate-900">The NIDPIK Philosophy</h2>
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left py-4">
-          <div className="bg-white p-4 rounded-2xl border border-blue-200/80 shadow-2xs flex-1">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:gap-4 text-center sm:text-left py-2 sm:py-4">
+          <div className="bg-white p-4 rounded-2xl border border-blue-200/80 shadow-2xs flex-1 w-full">
             <span className="text-xs font-bold text-blue-600 block">STEP 1</span>
             <span className="text-base font-extrabold text-slate-900">NEED</span>
             <p className="text-xs text-slate-500 mt-1">Identify the real problem</p>
           </div>
           <span className="text-blue-400 font-bold hidden sm:inline">→</span>
-          <div className="bg-white p-4 rounded-2xl border border-blue-200/80 shadow-2xs flex-1">
+          <div className="bg-white p-4 rounded-2xl border border-blue-200/80 shadow-2xs flex-1 w-full">
             <span className="text-xs font-bold text-blue-600 block">STEP 2</span>
             <span className="text-base font-extrabold text-slate-900">DISCOVER</span>
             <p className="text-xs text-slate-500 mt-1">Filter verified candidates</p>
           </div>
           <span className="text-blue-400 font-bold hidden sm:inline">→</span>
-          <div className="bg-white p-4 rounded-2xl border border-blue-200/80 shadow-2xs flex-1">
+          <div className="bg-white p-4 rounded-2xl border border-blue-200/80 shadow-2xs flex-1 w-full">
             <span className="text-xs font-bold text-blue-600 block">STEP 3</span>
             <span className="text-base font-extrabold text-slate-900">COMPARE</span>
             <p className="text-xs text-slate-500 mt-1">Inspect trade-offs</p>
           </div>
           <span className="text-blue-400 font-bold hidden sm:inline">→</span>
-          <div className="bg-white p-4 rounded-2xl border border-blue-200/80 shadow-2xs flex-1">
+          <div className="bg-white p-4 rounded-2xl border border-blue-200/80 shadow-2xs flex-1 w-full">
             <span className="text-xs font-bold text-blue-600 block">STEP 4</span>
             <span className="text-base font-extrabold text-slate-900">PICK RIGHT</span>
             <p className="text-xs text-slate-500 mt-1">Buy with confidence</p>
@@ -91,7 +91,7 @@ export const AboutPage: React.FC = () => {
 
 export const EditorialPolicyPage: React.FC = () => {
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10 text-left">
+    <div className="max-w-4xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8 sm:space-y-10 w-full min-w-0 overflow-x-clip text-left">
       <Breadcrumbs items={[{ label: 'Editorial Policy' }]} />
 
       <div className="space-y-4">
@@ -150,7 +150,7 @@ export const EditorialPolicyPage: React.FC = () => {
 
 export const AffiliateDisclosurePage: React.FC = () => {
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10 text-left">
+    <div className="max-w-4xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8 sm:space-y-10 w-full min-w-0 overflow-x-clip text-left">
       <Breadcrumbs items={[{ label: 'Affiliate Disclosure' }]} />
 
       <div className="space-y-4">
@@ -197,7 +197,7 @@ export const AffiliateDisclosurePage: React.FC = () => {
 
 export const HowWeChoosePage: React.FC = () => {
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10 text-left">
+    <div className="max-w-4xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8 sm:space-y-10 w-full min-w-0 overflow-x-clip text-left">
       <Breadcrumbs items={[{ label: 'How We Choose' }]} />
 
       <div className="space-y-4">
@@ -264,7 +264,7 @@ export const ContactPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10 text-left">
+    <div className="max-w-4xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8 sm:space-y-10 w-full min-w-0 overflow-x-clip text-left">
       <Breadcrumbs items={[{ label: 'Contact Us' }]} />
 
       <div className="space-y-4">
@@ -359,7 +359,7 @@ export const ContactPage: React.FC = () => {
 
 export const PrivacyPolicyPage: React.FC = () => {
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6 text-left">
+    <div className="max-w-4xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 w-full min-w-0 overflow-x-clip text-left">
       <Breadcrumbs items={[{ label: 'Privacy Policy' }]} />
       <h1 className="text-3xl font-extrabold text-slate-900">Privacy Policy</h1>
       <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-xs space-y-4 text-xs sm:text-sm text-slate-700 leading-relaxed">
@@ -381,7 +381,7 @@ export const PrivacyPolicyPage: React.FC = () => {
 
 export const TermsPage: React.FC = () => {
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6 text-left">
+    <div className="max-w-4xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 w-full min-w-0 overflow-x-clip text-left">
       <Breadcrumbs items={[{ label: 'Terms & Conditions' }]} />
       <h1 className="text-3xl font-extrabold text-slate-900">Terms &amp; Conditions</h1>
       <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-xs space-y-4 text-xs sm:text-sm text-slate-700 leading-relaxed">

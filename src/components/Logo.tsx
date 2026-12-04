@@ -59,7 +59,7 @@ export const Logo: React.FC<LogoProps> = ({
                 setImgError(true);
               }
             }}
-            className={`${heightClasses[size]} w-auto max-w-[220px] object-contain drop-shadow-2xs`}
+            className={`${heightClasses[size]} w-auto max-w-[140px] sm:max-w-[220px] object-contain drop-shadow-2xs`}
             loading="eager"
           />
         ) : (

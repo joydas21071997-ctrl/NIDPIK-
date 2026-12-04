@@ -105,12 +105,12 @@ export const SearchModal: React.FC = () => {
         {/* BODY AREA */}
         <div className="overflow-y-auto p-4 space-y-4">
           {/* AI Quick Banner */}
-          <div className="p-3 bg-gradient-to-r from-blue-50 via-indigo-50 to-blue-50 border border-blue-200/80 rounded-xl flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
+          <div className="p-3 bg-gradient-to-r from-blue-50 via-indigo-50 to-blue-50 border border-blue-200/80 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0">
                 <Sparkles className="w-3.5 h-3.5 text-amber-300" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs font-bold text-slate-900">
                   Can't find what you need?
                 </p>
@@ -125,7 +125,7 @@ export const SearchModal: React.FC = () => {
                 setSearchModalOpen(false);
                 openAiAdvisorWithPrompt(query || undefined);
               }}
-              className="text-xs bg-blue-600 hover:bg-blue-700 text-white font-semibold px-3 py-1.5 rounded-lg shrink-0 transition-colors flex items-center gap-1 shadow-2xs"
+              className="text-xs bg-blue-600 hover:bg-blue-700 text-white font-semibold px-3 py-1.5 rounded-lg shrink-0 transition-colors flex items-center justify-center gap-1 shadow-2xs self-start sm:self-auto"
             >
               <span>Ask AI</span>
               <ArrowRight className="w-3 h-3" />

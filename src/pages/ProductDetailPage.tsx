@@ -193,7 +193,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ slug }) =>
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-12">
+    <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-8 sm:space-y-12 w-full min-w-0 overflow-x-clip">
       {/* Schema.org Injection */}
       <script
         type="application/ld+json"
@@ -298,13 +298,13 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ slug }) =>
                 </div>
 
                 {/* ACTION BUTTONS */}
-                <div className="flex items-center gap-2 w-full sm:w-auto">
+                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                   <button
                     onClick={() => triggerAffiliateClick(product)}
-                    className="flex-1 sm:flex-initial py-3 px-6 bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm rounded-xl transition-all shadow-md flex items-center justify-center gap-2 group cursor-pointer"
+                    className="flex-1 min-w-[160px] sm:flex-initial py-3 px-4 sm:px-6 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs sm:text-sm rounded-xl transition-all shadow-md flex items-center justify-center gap-2 group cursor-pointer"
                   >
-                    <span>Check Price on {product.merchant.name.split(' ')[0]}</span>
-                    <ExternalLink className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+                    <span className="truncate">Check Price on {product.merchant.name.split(' ')[0]}</span>
+                    <ExternalLink className="w-4 h-4 shrink-0 group-hover:translate-x-0.5 transition-transform" />
                   </button>
 
                   {product.meeshoUrl && (
@@ -318,11 +318,11 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ slug }) =>
                         });
                         safeOpenExternal(product.meeshoUrl);
                       }}
-                      className="py-3 px-5 bg-[#84226b] hover:bg-[#6c1b57] text-white font-bold text-sm rounded-xl transition-all shadow-md flex items-center justify-center gap-2 group cursor-pointer"
+                      className="flex-1 sm:flex-initial py-3 px-4 bg-[#84226b] hover:bg-[#6c1b57] text-white font-bold text-xs sm:text-sm rounded-xl transition-all shadow-md flex items-center justify-center gap-2 group cursor-pointer"
                       title="Buy from Meesho (India)"
                     >
                       <span>Buy on Meesho {product.meeshoPrice ? `(₹${product.meeshoPrice})` : ''}</span>
-                      <ExternalLink className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+                      <ExternalLink className="w-4 h-4 shrink-0 group-hover:translate-x-0.5 transition-transform" />
                     </button>
                   )}
 
@@ -334,7 +334,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ slug }) =>
                         addToCompare(product.id);
                       }
                     }}
-                    className={`p-3 rounded-xl border text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer ${
+                    className={`p-3 rounded-xl border text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer shrink-0 ${
                       inCompare
                         ? 'bg-blue-50 border-blue-300 text-blue-700'
                         : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
@@ -520,9 +520,9 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ slug }) =>
             </h2>
             <div className="divide-y divide-slate-100 text-xs">
               {Object.entries(product.specifications).map(([key, val]) => (
-                <div key={key} className="py-2.5 flex items-baseline justify-between gap-4">
-                  <span className="text-slate-500 font-medium">{key}</span>
-                  <span className="text-slate-900 font-semibold text-right tabular-nums">{val}</span>
+                <div key={key} className="py-2.5 flex items-baseline justify-between gap-3">
+                  <span className="text-slate-500 font-medium break-words min-w-0">{key}</span>
+                  <span className="text-slate-900 font-semibold text-right tabular-nums break-words min-w-0 max-w-[60%]">{val}</span>
                 </div>
               ))}
             </div>

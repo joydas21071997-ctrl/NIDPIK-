@@ -17,7 +17,7 @@ export const ReviewsPage: React.FC = () => {
   const reviewList = (contextReviews && contextReviews.length > 0) ? contextReviews : staticReviews;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8 w-full min-w-0 overflow-x-clip">
       <Breadcrumbs items={[{ label: 'Reviews' }]} />
 
       <div className="space-y-2">
@@ -117,7 +117,7 @@ export const ReviewDetailPage: React.FC<ReviewDetailPageProps> = ({ slug }) => {
   const author = (getAuthorFromContext && getAuthorFromContext(review.authorId)) || staticGetAuthorById(review.authorId);
 
   return (
-    <div className="max-w-4xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6 sm:space-y-10 overflow-hidden text-left">
+    <div className="max-w-4xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6 sm:space-y-10 w-full min-w-0 overflow-x-clip text-left">
       <Breadcrumbs
         items={[
           { label: 'Reviews', href: '/reviews' },
@@ -146,18 +146,18 @@ export const ReviewDetailPage: React.FC<ReviewDetailPageProps> = ({ slug }) => {
 
       {/* PRODUCT MEDIA & PRICE STRIP */}
       {product && (
-        <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-6">
-          <div className="flex items-center gap-4">
-            <div className="w-20 h-20 bg-slate-50 rounded-2xl p-2 border border-slate-100 flex items-center justify-center shrink-0">
+        <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-6">
+          <div className="flex items-center gap-3 sm:gap-4 w-full sm:w-auto min-w-0">
+            <div className="w-16 h-16 sm:w-20 sm:h-20 bg-slate-50 rounded-2xl p-2 border border-slate-100 flex items-center justify-center shrink-0">
               <img
                 src={product.image}
                 alt={product.name}
                 className="w-full h-full object-contain"
               />
             </div>
-            <div>
+            <div className="min-w-0 flex-1">
               <span className="text-xs font-bold text-blue-600">{product.brand}</span>
-              <h3 className="text-base font-bold text-slate-900 leading-snug">{product.name}</h3>
+              <h3 className="text-sm sm:text-base font-bold text-slate-900 leading-snug break-words">{product.name}</h3>
               <div className="text-sm font-bold text-slate-900 tabular-nums mt-0.5">
                 {formatPrice(product.price)}{' '}
                 {product.oldPrice && (
@@ -169,13 +169,13 @@ export const ReviewDetailPage: React.FC<ReviewDetailPageProps> = ({ slug }) => {
             </div>
           </div>
 
-          <div className="flex items-center gap-3 w-full sm:w-auto">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
             <button
               onClick={() => triggerAffiliateClick(product)}
-              className="flex-1 sm:flex-initial py-2.5 px-5 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center justify-center gap-1.5"
+              className="flex-1 sm:flex-initial py-2.5 px-4 sm:px-5 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center justify-center gap-1.5"
             >
               <span>Check Price on {product.merchant.name.split(' ')[0]}</span>
-              <ExternalLink className="w-3.5 h-3.5" />
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
             </button>
             <button
               onClick={() => navigate(`/product/${product.slug}`)}

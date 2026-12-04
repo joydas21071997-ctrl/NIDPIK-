@@ -20,7 +20,9 @@ import {
   CheckCircle,
   Shield,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  CheckSquare,
+  Square
 } from 'lucide-react';
 
 interface MediaAsset {
@@ -96,6 +98,9 @@ export const AdminMediaPage: React.FC = () => {
   const [copiedRules, setCopiedRules] = useState(false);
   const [showStorageGuide, setShowStorageGuide] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'error' | 'success'; message: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -194,6 +199,7 @@ export const AdminMediaPage: React.FC = () => {
         await api.media.delete(item.id);
       }
       setMediaList((prev) => prev.filter((m) => m.id !== item.id));
+      setSelectedIds((prev) => prev.filter((sid) => sid !== item.id));
       setPendingDeleteId(null);
       setFeedback({ type: 'success', message: 'Image removed.' });
     } catch (err: any) {
@@ -202,6 +208,55 @@ export const AdminMediaPage: React.FC = () => {
         message: formatFirestoreErrorForUser(err, 'Delete failed.')
       });
       setPendingDeleteId(null);
+    }
+  };
+
+  const toggleSelectMedia = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const toggleSelectAllMedia = () => {
+    const visibleIds = mediaList.map((m) => m.id);
+    const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id));
+    if (allSelected) {
+      setSelectedIds((prev) => prev.filter((id) => !visibleIds.includes(id)));
+      setConfirmBulkDelete(false);
+    } else {
+      setSelectedIds(Array.from(new Set([...selectedIds, ...visibleIds])));
+    }
+  };
+
+  const handleBulkDeleteMedia = async () => {
+    if (selectedIds.length === 0) return;
+    setFeedback(null);
+    setBulkDeleting(true);
+    try {
+      const targets = mediaList.filter((m) => selectedIds.includes(m.id));
+      for (const item of targets) {
+        if (item.source === 'cloud') {
+          await deleteCloudMedia(item.id, item.storagePath);
+        } else {
+          await api.media.delete(item.id);
+        }
+      }
+      const removedIds = new Set(targets.map((t) => t.id));
+      setMediaList((prev) => prev.filter((m) => !removedIds.has(m.id)));
+      setSelectedIds([]);
+      setConfirmBulkDelete(false);
+      setFeedback({
+        type: 'success',
+        message: `${targets.length}টি ইমেজ সফলভাবে ডিলিট করা হয়েছে।`
+      });
+    } catch (err: any) {
+      setFeedback({
+        type: 'error',
+        message: formatFirestoreErrorForUser(err, 'Bulk delete failed.')
+      });
+      setConfirmBulkDelete(false);
+    } finally {
+      setBulkDeleting(false);
     }
   };
 
@@ -305,8 +360,8 @@ export const AdminMediaPage: React.FC = () => {
           </div>
         )}
 
-        {/* SEARCH BAR */}
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 flex items-center justify-between gap-4">
+        {/* SEARCH & SELECT ALL BAR */}
+        <div className="bg-white p-4 rounded-2xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="relative flex-1 max-w-md">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
@@ -317,8 +372,81 @@ export const AdminMediaPage: React.FC = () => {
               className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:bg-white focus:outline-none focus:border-blue-500"
             />
           </div>
-          <span className="text-xs font-semibold text-slate-500">{mediaList.length} files</span>
+          <div className="flex items-center gap-3">
+            {mediaList.length > 0 && (
+              <button
+                type="button"
+                onClick={toggleSelectAllMedia}
+                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer"
+              >
+                {mediaList.every((m) => selectedIds.includes(m.id)) ? (
+                  <>
+                    <CheckSquare className="w-3.5 h-3.5 text-blue-600" />
+                    <span>Deselect All</span>
+                  </>
+                ) : (
+                  <>
+                    <Square className="w-3.5 h-3.5" />
+                    <span>Select All</span>
+                  </>
+                )}
+              </button>
+            )}
+            <span className="text-xs font-semibold text-slate-500">{mediaList.length} files</span>
+          </div>
         </div>
+
+        {/* BULK DELETE ACTION BAR */}
+        {selectedIds.length > 0 && (
+          <div className="p-3.5 bg-blue-50 border border-blue-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2 font-bold text-blue-950">
+              <CheckSquare className="w-4 h-4 text-blue-600 shrink-0" />
+              <span>{selectedIds.length}টি ইমেজ সিলেক্ট করা হয়েছে</span>
+            </div>
+            <div className="flex items-center flex-wrap gap-2">
+              {confirmBulkDelete ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={bulkDeleting}
+                    onClick={handleBulkDeleteMedia}
+                    className="px-3 py-1.5 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-lg cursor-pointer disabled:opacity-50"
+                  >
+                    {bulkDeleting ? 'Deleting...' : `Confirm Delete (${selectedIds.length})`}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={bulkDeleting}
+                    onClick={() => setConfirmBulkDelete(false)}
+                    className="px-2.5 py-1.5 bg-white border border-slate-200 text-slate-600 font-semibold rounded-lg cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  disabled={bulkDeleting}
+                  onClick={() => setConfirmBulkDelete(true)}
+                  className="px-3 py-1.5 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-lg flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Delete Selected</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedIds([]);
+                  setConfirmBulkDelete(false);
+                }}
+                className="px-2.5 py-1.5 bg-white border border-slate-200 text-slate-600 font-semibold rounded-lg cursor-pointer"
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* MEDIA GRID */}
         {loading ? (
@@ -346,12 +474,31 @@ export const AdminMediaPage: React.FC = () => {
                 m.url,
                 'https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?w=300&q=80'
               );
+              const isSelected = selectedIds.includes(m.id);
               return (
                 <div
                   key={m.id}
-                  className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs group flex flex-col justify-between"
+                  className={`bg-white rounded-2xl border overflow-hidden shadow-2xs group flex flex-col justify-between transition-all ${
+                    isSelected ? 'border-blue-500 ring-2 ring-blue-500/20' : 'border-slate-200'
+                  }`}
                 >
                   <div className="h-32 bg-slate-100 flex items-center justify-center p-2 relative overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => toggleSelectMedia(m.id)}
+                      className={`absolute top-2 left-2 z-10 p-1 rounded-lg bg-white/95 border shadow-xs cursor-pointer transition-colors ${
+                        isSelected
+                          ? 'text-blue-600 border-blue-400'
+                          : 'text-slate-400 border-slate-200 hover:text-blue-600'
+                      }`}
+                      title={isSelected ? 'Deselect image' : 'Select image'}
+                    >
+                      {isSelected ? (
+                        <CheckSquare className="w-3.5 h-3.5" />
+                      ) : (
+                        <Square className="w-3.5 h-3.5" />
+                      )}
+                    </button>
                     <img
                       src={safeSrc}
                       alt={m.originalName || m.filename}

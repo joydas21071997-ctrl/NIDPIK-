@@ -16,7 +16,9 @@ import {
   X,
   Star,
   CheckCircle,
-  AlertCircle
+  AlertCircle,
+  CheckSquare,
+  Square
 } from 'lucide-react';
 
 export const AdminCategoriesPage: React.FC = () => {
@@ -28,6 +30,9 @@ export const AdminCategoriesPage: React.FC = () => {
   const [editingCategory, setEditingCategory] = useState<any | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   // Form State
   const [form, setForm] = useState({
@@ -155,12 +160,54 @@ export const AdminCategoriesPage: React.FC = () => {
       await deleteCategoryFromFirestore(targetId);
       await api.categories.delete(targetId).catch(() => null);
       setPendingDeleteId(null);
+      setSelectedIds((prev) => prev.filter((id) => id !== targetId));
       setToastMsg('Category deleted from Cloud Firestore');
       setCategories((prev) => prev.filter((c) => (c.id || c.slug) !== targetId));
       await refreshPublicData();
     } catch (err: any) {
       setError(formatFirestoreErrorForUser(err, 'Failed to delete category'));
       setPendingDeleteId(null);
+    }
+  };
+
+  const toggleSelectCategory = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const toggleSelectAllCategories = () => {
+    const allIds = safeCategories.map((c) => c.id || c.slug);
+    const allSelected = allIds.length > 0 && allIds.every((id) => selectedIds.includes(id));
+    if (allSelected) {
+      setSelectedIds([]);
+      setConfirmBulkDelete(false);
+    } else {
+      setSelectedIds(allIds);
+    }
+  };
+
+  const handleBulkDeleteCategories = async () => {
+    if (selectedIds.length === 0) return;
+    setError(null);
+    setBulkDeleting(true);
+    try {
+      const idsToDelete = [...selectedIds];
+      for (const targetId of idsToDelete) {
+        await deleteCategoryFromFirestore(targetId);
+        await api.categories.delete(targetId).catch(() => null);
+      }
+      const deletedSet = new Set(idsToDelete);
+      setCategories((prev) => prev.filter((c) => !deletedSet.has(c.id || c.slug)));
+      setSelectedIds([]);
+      setConfirmBulkDelete(false);
+      setToastMsg(`${idsToDelete.length}টি ক্যাটাগরি ডিলিট করা হয়েছে`);
+      await refreshPublicData();
+    } catch (err: any) {
+      setError(formatFirestoreErrorForUser(err, 'Bulk category delete failed'));
+      setConfirmBulkDelete(false);
+    } finally {
+      setBulkDeleting(false);
     }
   };
 
@@ -188,6 +235,71 @@ export const AdminCategoriesPage: React.FC = () => {
           </div>
         )}
 
+        {/* SELECTION TOOLBAR */}
+        {!loading && safeCategories.length > 0 && (
+          <div className="bg-white px-4 py-3 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={toggleSelectAllCategories}
+                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl flex items-center gap-1.5 cursor-pointer"
+              >
+                {safeCategories.every((c) => selectedIds.includes(c.id || c.slug)) ? (
+                  <>
+                    <CheckSquare className="w-3.5 h-3.5 text-blue-600" />
+                    <span>Deselect All</span>
+                  </>
+                ) : (
+                  <>
+                    <Square className="w-3.5 h-3.5" />
+                    <span>Select All ({safeCategories.length})</span>
+                  </>
+                )}
+              </button>
+              {selectedIds.length > 0 && (
+                <span className="font-bold text-blue-700">
+                  {selectedIds.length} selected
+                </span>
+              )}
+            </div>
+
+            {selectedIds.length > 0 && (
+              <div className="flex items-center gap-2">
+                {confirmBulkDelete ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={bulkDeleting}
+                      onClick={handleBulkDeleteCategories}
+                      className="px-3 py-1.5 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-lg cursor-pointer disabled:opacity-50"
+                    >
+                      {bulkDeleting ? 'Deleting...' : `Confirm Delete (${selectedIds.length})`}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={bulkDeleting}
+                      onClick={() => setConfirmBulkDelete(false)}
+                      className="px-2.5 py-1.5 bg-white border border-slate-200 text-slate-600 font-semibold rounded-lg cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={bulkDeleting}
+                    onClick={() => setConfirmBulkDelete(true)}
+                    className="px-3 py-1.5 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-lg flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete Selected</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* CATEGORIES GRID */}
         {loading ? (
           <div className="py-24 text-center text-xs text-slate-400">Loading categories...</div>
@@ -195,26 +307,45 @@ export const AdminCategoriesPage: React.FC = () => {
           <div className="p-8 text-center text-rose-600 text-xs">{error}</div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {safeCategories.map((cat) => (
+            {safeCategories.map((cat) => {
+              const catKey = cat.id || cat.slug;
+              const isSelected = selectedIds.includes(catKey);
+              return (
               <div
-                key={cat.id || cat.slug}
-                className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs hover:border-slate-300 transition-all flex flex-col justify-between"
+                key={catKey}
+                className={`bg-white rounded-2xl border p-5 shadow-2xs transition-all flex flex-col justify-between ${
+                  isSelected ? 'border-blue-500 ring-2 ring-blue-500/20' : 'border-slate-200 hover:border-slate-300'
+                }`}
               >
                 <div className="space-y-3">
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h3 className="font-extrabold text-sm text-slate-900">{cat.name}</h3>
-                        {cat.isFeatured && (
-                          <span className="p-0.5 text-amber-500" title="Featured category">
-                            <Star className="w-3.5 h-3.5 fill-amber-400" />
-                          </span>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => toggleSelectCategory(catKey)}
+                        className="mt-0.5 text-slate-400 hover:text-blue-600 cursor-pointer shrink-0"
+                        title={isSelected ? 'Deselect' : 'Select'}
+                      >
+                        {isSelected ? (
+                          <CheckSquare className="w-4 h-4 text-blue-600" />
+                        ) : (
+                          <Square className="w-4 h-4" />
                         )}
+                      </button>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <h3 className="font-extrabold text-sm text-slate-900 truncate">{cat.name}</h3>
+                          {cat.isFeatured && (
+                            <span className="p-0.5 text-amber-500 shrink-0" title="Featured category">
+                              <Star className="w-3.5 h-3.5 fill-amber-400" />
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[11px] font-mono text-slate-400">/category/{cat.slug}</span>
                       </div>
-                      <span className="text-[11px] font-mono text-slate-400">/category/{cat.slug}</span>
                     </div>
 
-                    <span className="text-[10px] font-mono font-bold bg-slate-100 text-slate-600 px-2 py-0.5 rounded border border-slate-200">
+                    <span className="text-[10px] font-mono font-bold bg-slate-100 text-slate-600 px-2 py-0.5 rounded border border-slate-200 shrink-0">
                       Icon: {cat.iconName || 'Package'}
                     </span>
                   </div>
@@ -279,7 +410,8 @@ export const AdminCategoriesPage: React.FC = () => {
                   </div>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
 

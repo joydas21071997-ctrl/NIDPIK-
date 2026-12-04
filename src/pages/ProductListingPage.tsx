@@ -88,7 +88,7 @@ export const ProductListingPage: React.FC = () => {
     searchQuery.trim() !== '';
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8 w-full min-w-0 overflow-x-clip">
       {/* BREADCRUMBS */}
       <Breadcrumbs items={[{ label: 'All Products' }]} />
 
@@ -104,7 +104,7 @@ export const ProductListingPage: React.FC = () => {
         </div>
 
         {/* MOBILE FILTER TOGGLE & SORTING */}
-        <div className="flex items-center gap-3 self-start md:self-auto">
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 self-start md:self-auto">
           <button
             onClick={() => setMobileFilterOpen(!mobileFilterOpen)}
             className="lg:hidden flex items-center gap-2 px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 shadow-2xs"
@@ -258,7 +258,7 @@ export const ProductListingPage: React.FC = () => {
         </div>
 
         {/* PRODUCT GRID (9 COLS) */}
-        <div className="lg:col-span-9 space-y-6">
+        <div className="lg:col-span-9 space-y-6 min-w-0">
           {/* Active filter chips */}
           {hasActiveFilters && (
             <div className="flex items-center flex-wrap gap-2 text-xs">

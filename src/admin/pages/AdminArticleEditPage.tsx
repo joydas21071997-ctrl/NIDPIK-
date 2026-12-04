@@ -34,6 +34,7 @@ import {
 import { sanitizeImageSrc } from '../../utils/url';
 import { RichArticleEditor } from '../components/RichArticleEditor';
 import { ArticleContentRenderer } from '../../components/ArticleContentRenderer';
+import { TableOfContents } from '../../components/TableOfContents';
 import {
   analyzeArticleContentSignals,
   renderArticleToSafeHtml
@@ -620,7 +621,7 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
 
         {/* TAB 1: CONTENT */}
         {activeTab === 'content' && (
-          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-5">
+          <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-5 min-w-0 overflow-x-clip">
             <div>
               <label className="text-xs font-bold text-slate-700 block mb-1">Article Headline *</label>
               <input
@@ -736,7 +737,7 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
 
         {/* TAB 2: METADATA */}
         {activeTab === 'metadata' && (
-          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-6">
+          <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-6 min-w-0 overflow-x-clip">
             
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
@@ -868,7 +869,7 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
 
         {/* TAB 3: EMBEDS */}
         {activeTab === 'embeds' && (
-          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
+          <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-4 min-w-0 overflow-x-clip">
             <div>
               <h3 className="text-sm font-bold text-slate-900">Embed Products in Article</h3>
               <p className="text-xs text-slate-500">
@@ -977,8 +978,8 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
                              'text-rose-600 bg-rose-50 border-rose-200';
 
           return (
-            <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-2xs space-y-6 max-w-3xl mx-auto">
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-5 bg-slate-50 border border-slate-200 rounded-2xl">
+            <div className="bg-white p-4 sm:p-8 rounded-2xl border border-slate-200 shadow-2xs space-y-6 max-w-3xl mx-auto min-w-0 overflow-x-clip">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 sm:p-5 bg-slate-50 border border-slate-200 rounded-2xl">
                 <div>
                   <h3 className="text-sm font-bold text-slate-900">Google Ranking &amp; SEO Health Score</h3>
                   <p className="text-xs text-slate-500 mt-0.5">
@@ -1018,14 +1019,14 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
                 <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Optimization Checklist</h4>
                 <div className="space-y-2">
                   {checks.map((item, idx) => (
-                    <div key={idx} className="flex items-center justify-between p-3 bg-white border border-slate-200 rounded-xl text-xs">
-                      <div className="flex items-center gap-2.5">
-                        <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${item.pass ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>
+                    <div key={idx} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 bg-white border border-slate-200 rounded-xl text-xs">
+                      <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+                        <span className={`w-5 h-5 rounded-full shrink-0 flex items-center justify-center text-[10px] font-bold ${item.pass ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>
                           {item.pass ? '✓' : '✕'}
                         </span>
-                        <span className="font-semibold text-slate-800">{item.label}</span>
+                        <span className="font-semibold text-slate-800 break-words">{item.label}</span>
                       </div>
-                      <span className="font-mono text-[11px] text-slate-500 bg-slate-50 px-2 py-0.5 rounded border border-slate-200">
+                      <span className="font-mono text-[11px] text-slate-500 bg-slate-50 px-2 py-0.5 rounded border border-slate-200 self-start sm:self-auto shrink-0 max-w-full truncate">
                         {item.detail}
                       </span>
                     </div>
@@ -1060,9 +1061,9 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
               : 'text-rose-700 bg-rose-50 border-rose-200';
 
           return (
-            <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-2xs space-y-6 max-w-3xl mx-auto">
+            <div className="bg-white p-4 sm:p-8 rounded-2xl border border-slate-200 shadow-2xs space-y-6 max-w-3xl mx-auto min-w-0 overflow-x-clip">
               {/* HEADER */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 bg-gradient-to-br from-blue-50/80 via-indigo-50/60 to-slate-50 border border-blue-200/80 rounded-2xl">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 sm:p-5 bg-gradient-to-br from-blue-50/80 via-indigo-50/60 to-slate-50 border border-blue-200/80 rounded-2xl">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
                     <Bot className="w-5 h-5 text-blue-600" />
@@ -1158,13 +1159,13 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
                   </p>
                 </div>
 
-                <div className="flex gap-2">
+                <div className="flex flex-col sm:flex-row gap-2">
                   <input
                     type="text"
                     value={newGeoFact}
                     onChange={(e) => setNewGeoFact(e.target.value)}
                     placeholder="e.g. Consumes 1500W power and boils 1.5L water in under 4 minutes."
-                    className="flex-1 px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-none focus:border-blue-500"
+                    className="flex-1 min-w-0 px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-none focus:border-blue-500"
                   />
                   <button
                     type="button"
@@ -1178,7 +1179,7 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
                         setNewGeoFact('');
                       }
                     }}
-                    className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer"
+                    className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1 cursor-pointer shrink-0"
                   >
                     <Plus className="w-3.5 h-3.5" /> Add Fact
                   </button>
@@ -1310,7 +1311,7 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
 
         {/* TAB 4: PREVIEW */}
         {activeTab === 'preview' && (
-          <div className="bg-white p-8 rounded-2xl border border-slate-200 shadow-2xs space-y-6 max-w-3xl mx-auto">
+          <div className="bg-white p-4 sm:p-8 rounded-2xl border border-slate-200 shadow-2xs space-y-5 sm:space-y-6 max-w-3xl mx-auto w-full min-w-0 overflow-x-clip">
             <div className="space-y-3">
               <span className="text-xs font-bold text-blue-600 uppercase tracking-wider">{formData.category}</span>
               <h1 className="text-2xl font-black text-slate-900 leading-tight">{formData.title || 'Article Title'}</h1>
@@ -1333,6 +1334,7 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
                 />
               </div>
             )}
+            <TableOfContents content={formData.content} />
             <div className="border-t border-slate-100 pt-6">
               <ArticleContentRenderer content={formData.content} />
             </div>

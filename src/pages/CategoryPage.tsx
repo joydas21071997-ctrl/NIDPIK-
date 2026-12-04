@@ -63,7 +63,7 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({ slug }) => {
   const displayedArticles = relatedArticles.slice(0, visibleArticleCount);
 
   return (
-    <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6 sm:space-y-10 overflow-hidden">
+    <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6 sm:space-y-10 w-full min-w-0 overflow-x-clip">
       
       {/* BREADCRUMBS */}
       <Breadcrumbs
@@ -379,7 +379,7 @@ export const CategoriesIndexPage: React.FC = () => {
       : 'India';
 
   return (
-    <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-6 sm:space-y-8 overflow-hidden">
+    <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-6 sm:space-y-8 w-full min-w-0 overflow-x-clip">
       <Breadcrumbs items={[{ label: 'Categories' }]} />
 
       <div className="space-y-1.5 sm:space-y-2">

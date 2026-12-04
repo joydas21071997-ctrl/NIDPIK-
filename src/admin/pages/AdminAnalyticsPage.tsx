@@ -131,19 +131,19 @@ export const AdminAnalyticsPage: React.FC = () => {
                   const clickCount = Number(p.clicks ?? p.click_count ?? 0);
                   const name = p.name || p.product_name || `Product #${p.productId || p.product_id || i + 1}`;
                   return (
-                    <div key={i} className="flex items-center justify-between gap-3 text-xs">
+                    <div key={i} className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-3 text-xs">
                       <div className="min-w-0 flex-1">
                         <span className="font-bold text-slate-800 block truncate">{name}</span>
                         <span className="text-[11px] font-mono text-slate-400">₹{p.price?.toLocaleString('en-IN') || '—'}</span>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <div className="w-24 bg-slate-100 h-2 rounded-full overflow-hidden">
+                      <div className="flex items-center gap-2 shrink-0">
+                        <div className="w-20 sm:w-24 bg-slate-100 h-2 rounded-full overflow-hidden">
                           <div
                             className="bg-emerald-500 h-full rounded-full"
                             style={{ width: `${Math.min(100, (clickCount / maxClicks) * 100)}%` }}
                           />
                         </div>
-                        <span className="font-mono font-bold text-emerald-700 w-10 text-right">{clickCount}</span>
+                        <span className="font-mono font-bold text-emerald-700 w-9 sm:w-10 text-right">{clickCount}</span>
                       </div>
                     </div>
                   );
@@ -190,40 +190,42 @@ export const AdminAnalyticsPage: React.FC = () => {
           {recentClicks.length === 0 ? (
             <div className="py-16 text-center text-xs text-slate-400">No recent clicks recorded.</div>
           ) : (
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase">
-                  <th className="py-2.5 px-4">Time</th>
-                  <th className="py-2.5 px-4">Product</th>
-                  <th className="py-2.5 px-4">Merchant</th>
-                  <th className="py-2.5 px-4">Source Page</th>
-                  <th className="py-2.5 px-4">CTA Type</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {recentClicks.map((c: any, i: number) => (
-                  <tr key={i} className="hover:bg-slate-50">
-                    <td className="py-2.5 px-4 font-mono text-[11px] text-slate-400">
-                      {formatClickTime(c.created_at || c.createdAt)}
-                    </td>
-                    <td className="py-2.5 px-4 font-bold text-slate-800 truncate max-w-xs">
-                      {c.product_name || c.name || c.product_id || c.productId}
-                    </td>
-                    <td className="py-2.5 px-4 font-semibold text-slate-700 uppercase text-[11px]">
-                      {c.merchant_id || c.merchantId || 'DIRECT'}
-                    </td>
-                    <td className="py-2.5 px-4 font-mono text-[11px] text-slate-500 truncate max-w-[200px]">
-                      {c.source_page || c.sourcePage || '/'}
-                    </td>
-                    <td className="py-2.5 px-4">
-                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600 uppercase">
-                        {c.cta_type || c.ctaType || 'check_price'}
-                      </span>
-                    </td>
+            <div className="overflow-x-auto w-full">
+              <table className="w-full min-w-[600px] text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase">
+                    <th className="py-2.5 px-4">Time</th>
+                    <th className="py-2.5 px-4">Product</th>
+                    <th className="py-2.5 px-4">Merchant</th>
+                    <th className="py-2.5 px-4">Source Page</th>
+                    <th className="py-2.5 px-4">CTA Type</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {recentClicks.map((c: any, i: number) => (
+                    <tr key={i} className="hover:bg-slate-50">
+                      <td className="py-2.5 px-4 font-mono text-[11px] text-slate-400 whitespace-nowrap">
+                        {formatClickTime(c.created_at || c.createdAt)}
+                      </td>
+                      <td className="py-2.5 px-4 font-bold text-slate-800 truncate max-w-xs">
+                        {c.product_name || c.name || c.product_id || c.productId}
+                      </td>
+                      <td className="py-2.5 px-4 font-semibold text-slate-700 uppercase text-[11px] whitespace-nowrap">
+                        {c.merchant_id || c.merchantId || 'DIRECT'}
+                      </td>
+                      <td className="py-2.5 px-4 font-mono text-[11px] text-slate-500 truncate max-w-[200px]">
+                        {c.source_page || c.sourcePage || '/'}
+                      </td>
+                      <td className="py-2.5 px-4 whitespace-nowrap">
+                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600 uppercase">
+                          {c.cta_type || c.ctaType || 'check_price'}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
 

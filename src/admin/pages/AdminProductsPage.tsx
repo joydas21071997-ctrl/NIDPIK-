@@ -36,6 +36,8 @@ export const AdminProductsPage: React.FC = () => {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [actionLoading, setActionLoading] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -124,7 +126,7 @@ export const AdminProductsPage: React.FC = () => {
       showToast(`Product status updated to ${status}`);
       refreshPublicData();
     } catch (err: any) {
-      alert(`Error updating status: ${err.message}`);
+      setError(`Error updating status: ${err.message}`);
     }
   };
 
@@ -139,42 +141,51 @@ export const AdminProductsPage: React.FC = () => {
         navigate(`/admin/products/${duplicated.id}`);
       }
     } catch (err: any) {
-      alert(`Error duplicating: ${err.message}`);
+      setError(`Error duplicating: ${err.message}`);
     } finally {
       setActionLoading(false);
     }
   };
 
-  const handleDelete = async (id: string, name: string) => {
-    if (!window.confirm(`Are you sure you want to permanently delete "${name}"?`)) {
-      return;
-    }
+  const handleDelete = async (id: string) => {
     try {
       await deleteProductFromFirestore(id).catch(console.warn);
       await api.products.delete(id).catch(console.warn);
       setProducts(prev => prev.filter(p => p.id !== id));
       setSelectedIds(prev => prev.filter(x => x !== id));
-      showToast('Product permanently deleted from Cloud Firestore');
+      setPendingDeleteId(null);
+      showToast('Product permanently deleted');
       refreshPublicData();
     } catch (err: any) {
-      alert(`Error deleting product: ${err.message}`);
+      setError(`Error deleting product: ${err.message}`);
+      setPendingDeleteId(null);
     }
   };
 
   const handleBulkAction = async (action: 'publish' | 'unpublish' | 'archive' | 'delete') => {
     if (selectedIds.length === 0) return;
-    if (action === 'delete' && !window.confirm(`Are you sure you want to delete ${selectedIds.length} selected products?`)) {
-      return;
-    }
     try {
       setActionLoading(true);
-      await api.products.bulk(selectedIds, action);
-      await loadProducts();
+      const count = selectedIds.length;
+      if (action === 'delete') {
+        for (const id of selectedIds) {
+          await deleteProductFromFirestore(id).catch(() => {});
+        }
+      }
+      await api.products.bulk(selectedIds, action).catch(() => {});
+      if (action === 'delete') {
+        const deletedSet = new Set(selectedIds);
+        setProducts(prev => prev.filter(p => !deletedSet.has(p.id)));
+      } else {
+        await loadProducts();
+      }
       setSelectedIds([]);
-      showToast(`Bulk action "${action}" completed for ${selectedIds.length} products`);
+      setConfirmBulkDelete(false);
+      showToast(`Bulk action "${action}" completed for ${count} products`);
       refreshPublicData();
     } catch (err: any) {
-      alert(`Bulk action error: ${err.message}`);
+      setError(`Bulk action error: ${err.message}`);
+      setConfirmBulkDelete(false);
     } finally {
       setActionLoading(false);
     }
@@ -278,39 +289,63 @@ export const AdminProductsPage: React.FC = () => {
 
         {/* BULK ACTIONS TOOLBAR (if any items selected) */}
         {selectedIds.length > 0 && (
-          <div className="bg-blue-50 border border-blue-200 p-3 rounded-xl flex items-center justify-between gap-3 text-xs text-blue-900">
+          <div className="bg-blue-50 border border-blue-200 p-3 rounded-xl flex flex-wrap items-center justify-between gap-3 text-xs text-blue-900">
             <span className="font-bold">
               {selectedIds.length} product(s) selected
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center flex-wrap gap-2">
               <button
+                type="button"
                 disabled={actionLoading}
                 onClick={() => handleBulkAction('publish')}
-                className="px-2.5 py-1.5 bg-white border border-blue-200 hover:bg-blue-100 rounded-lg font-semibold text-emerald-700 transition-colors"
+                className="px-2.5 py-1.5 bg-white border border-blue-200 hover:bg-blue-100 rounded-lg font-semibold text-emerald-700 transition-colors cursor-pointer"
               >
                 Publish All
               </button>
               <button
+                type="button"
                 disabled={actionLoading}
                 onClick={() => handleBulkAction('unpublish')}
-                className="px-2.5 py-1.5 bg-white border border-blue-200 hover:bg-blue-100 rounded-lg font-semibold text-amber-700 transition-colors"
+                className="px-2.5 py-1.5 bg-white border border-blue-200 hover:bg-blue-100 rounded-lg font-semibold text-amber-700 transition-colors cursor-pointer"
               >
                 Set to Draft
               </button>
               <button
+                type="button"
                 disabled={actionLoading}
                 onClick={() => handleBulkAction('archive')}
-                className="px-2.5 py-1.5 bg-white border border-blue-200 hover:bg-blue-100 rounded-lg font-semibold text-slate-700 transition-colors"
+                className="px-2.5 py-1.5 bg-white border border-blue-200 hover:bg-blue-100 rounded-lg font-semibold text-slate-700 transition-colors cursor-pointer"
               >
                 Archive All
               </button>
-              <button
-                disabled={actionLoading}
-                onClick={() => handleBulkAction('delete')}
-                className="px-2.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-lg font-semibold transition-colors"
-              >
-                Delete Selected
-              </button>
+              {confirmBulkDelete ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={actionLoading}
+                    onClick={() => handleBulkAction('delete')}
+                    className="px-2.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-lg font-bold transition-colors cursor-pointer"
+                  >
+                    {actionLoading ? 'Deleting...' : `Confirm Delete (${selectedIds.length})`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmBulkDelete(false)}
+                    className="px-2.5 py-1.5 bg-white border border-slate-200 text-slate-600 rounded-lg font-semibold cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  disabled={actionLoading}
+                  onClick={() => setConfirmBulkDelete(true)}
+                  className="px-2.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-lg font-semibold transition-colors cursor-pointer"
+                >
+                  Delete Selected
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -477,13 +512,24 @@ export const AdminProductsPage: React.FC = () => {
                             >
                               <ExternalLink className="w-3.5 h-3.5" />
                             </a>
-                            <button
-                              onClick={() => handleDelete(p.id, p.name)}
-                              className="p-1.5 hover:bg-rose-50 hover:text-rose-600 text-slate-400 rounded-lg transition-colors"
-                              title="Delete product"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            {pendingDeleteId === p.id ? (
+                              <button
+                                type="button"
+                                onClick={() => handleDelete(p.id)}
+                                className="px-2 py-1 bg-rose-600 text-white text-[10px] font-bold rounded-lg cursor-pointer"
+                              >
+                                Confirm
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setPendingDeleteId(p.id)}
+                                className="p-1.5 hover:bg-rose-50 hover:text-rose-600 text-slate-400 rounded-lg transition-colors cursor-pointer"
+                                title="Delete product"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>

@@ -108,7 +108,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex flex-col md:flex-row text-slate-900 font-sans">
+    <div className="min-h-screen bg-[#F8FAFC] flex flex-col md:flex-row text-slate-900 font-sans w-full max-w-full min-w-0 overflow-x-clip">
       
       {/* SIDEBAR (DESKTOP) */}
       <aside className="hidden md:flex flex-col w-64 bg-slate-900 text-slate-300 border-r border-slate-800 shrink-0 select-none">
@@ -329,19 +329,19 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       )}
 
       {/* MAIN ADMIN WORKSPACE */}
-      <main className="flex-1 flex flex-col min-w-0 overflow-y-auto">
+      <main className="flex-1 flex flex-col min-w-0 w-full overflow-x-clip overflow-y-auto">
         
         {/* TOP BAR / PAGE TITLE */}
-        <header className="bg-white border-b border-slate-200 px-6 sm:px-8 py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 sticky top-0 md:static z-30 shadow-2xs">
-          <div>
-            <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
+        <header className="bg-white border-b border-slate-200 px-4 sm:px-8 py-4 sm:py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4 sticky top-0 md:static z-30 shadow-2xs">
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-2xl font-extrabold text-slate-900 tracking-tight break-words">
               {title}
             </h1>
             {subtitle && (
-              <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>
+              <p className="text-xs text-slate-500 mt-0.5 break-words">{subtitle}</p>
             )}
           </div>
-          <div className="flex items-center gap-2.5 self-start sm:self-auto">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 self-start sm:self-auto max-w-full">
             <button
               type="button"
               onClick={() => navigate('/')}
@@ -357,7 +357,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
         </header>
 
         {/* VIEWPORT CONTENT CONTAINER */}
-        <div className="p-6 sm:p-8 flex-1 max-w-7xl w-full mx-auto">
+        <div className="p-3.5 sm:p-6 md:p-8 flex-1 max-w-7xl w-full min-w-0 mx-auto overflow-x-clip">
           {children}
         </div>
       </main>

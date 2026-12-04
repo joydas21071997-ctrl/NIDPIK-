@@ -35,13 +35,13 @@ export const SearchResultsPage: React.FC = () => {
     results.articles.length;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8 w-full min-w-0 overflow-x-clip">
       <Breadcrumbs items={[{ label: 'Search Results' }]} />
 
       <div className="space-y-2">
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
-          <Search className="w-6 h-6 text-blue-600" />
-          Search Results {queryParam && <span>for "{queryParam}"</span>}
+        <h1 className="text-xl sm:text-3xl font-extrabold text-slate-900 tracking-tight flex flex-wrap items-center gap-2 break-words">
+          <Search className="w-5 h-5 sm:w-6 sm:h-6 text-blue-600 shrink-0" />
+          <span>Search Results {queryParam && <span className="break-all">for "{queryParam}"</span>}</span>
         </h1>
         <p className="text-slate-500 text-xs sm:text-sm">
           Found {totalResults} relevant items across products, guides, and editorial research.
@@ -49,7 +49,7 @@ export const SearchResultsPage: React.FC = () => {
       </div>
 
       {/* FILTER TABS */}
-      <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl overflow-x-auto no-scrollbar w-fit">
+      <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl overflow-x-auto no-scrollbar max-w-full w-fit">
         <button
           onClick={() => setActiveTab('all')}
           className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
@@ -238,7 +238,7 @@ export const SavedPicksPage: React.FC = () => {
     .filter(Boolean);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8 w-full min-w-0 overflow-x-clip">
       <Breadcrumbs items={[{ label: 'Saved Products' }]} />
 
       <div className="space-y-2">

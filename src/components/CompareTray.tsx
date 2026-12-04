@@ -23,8 +23,8 @@ export const CompareTray: React.FC = () => {
   };
 
   return (
-    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-11/12 max-w-xl bg-white border border-slate-300 rounded-2xl shadow-xl p-3 flex items-center justify-between gap-3 animate-in slide-in-from-bottom duration-300">
-      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
+    <div className="fixed bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1.5rem)] max-w-xl bg-white border border-slate-300 rounded-2xl shadow-xl p-2.5 sm:p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 animate-in slide-in-from-bottom duration-300">
+      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5 min-w-0 flex-1">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 shrink-0">
           <Scale className="w-4 h-4 text-blue-600" />
           <span>Compare ({compareProducts.length}/3):</span>

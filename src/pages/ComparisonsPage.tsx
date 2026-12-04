@@ -25,7 +25,7 @@ export const ComparisonsPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-12">
+    <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-8 sm:space-y-12 w-full min-w-0 overflow-x-clip">
       <Breadcrumbs items={[{ label: 'Comparisons' }]} />
 
       <div className="space-y-2">
@@ -242,7 +242,7 @@ export const ComparisonDetailPage: React.FC<ComparisonDetailPageProps> = ({ slug
   const author = getAuthorById(comparison.authorId);
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10 text-left">
+    <div className="max-w-5xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6 sm:space-y-10 w-full min-w-0 overflow-x-clip text-left">
       <Breadcrumbs
         items={[
           { label: 'Comparisons', href: '/compare' },

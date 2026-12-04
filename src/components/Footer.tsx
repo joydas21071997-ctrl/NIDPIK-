@@ -52,8 +52,8 @@ export const Footer: React.FC<FooterProps> = ({ regionConfig: propRegionConfig, 
   };
 
   return (
-    <footer className={`bg-slate-900 text-slate-300 pt-16 pb-12 border-t border-slate-800 ${className}`}>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <footer className={`bg-slate-900 text-slate-300 pt-10 sm:pt-16 pb-10 border-t border-slate-800 w-full max-w-full overflow-x-clip ${className}`}>
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
         
         {/* TOP BRAND & NEWSLETTER STRIP */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 pb-12 border-b border-slate-800">

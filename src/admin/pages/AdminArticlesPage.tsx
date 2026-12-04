@@ -54,13 +54,15 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({ initialFil
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  // Multi-day Bulk Scheduler State
+  // Multi-select & Bulk Actions State
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [showBulkScheduler, setShowBulkScheduler] = useState(initialFilter === 'SCHEDULED');
   const [bulkStartDate, setBulkStartDate] = useState<string>(() => getTomorrowDateStr());
   const [bulkTime, setBulkTime] = useState<string>('09:00');
   const [bulkIntervalDays, setBulkIntervalDays] = useState<number>(1);
   const [bulkScheduling, setBulkScheduling] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
 
   useEffect(() => {
     setStatusFilter(initialFilter);
@@ -331,6 +333,71 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({ initialFil
     } catch (err: any) {
       setError(formatFirestoreErrorForUser(err, 'Failed to delete article'));
       setPendingDeleteId(null);
+    }
+  };
+
+  const handleBulkStatusUpdate = async (nextStatus: 'PUBLISHED' | 'DRAFT') => {
+    if (selectedQueueArticles.length === 0) return;
+    setError(null);
+    setSuccessMsg(null);
+    setBulkBusy(true);
+    setConfirmBulkDelete(false);
+    try {
+      const todayStr = new Date().toISOString().split('T')[0];
+      let updatedCount = 0;
+      for (const art of selectedQueueArticles) {
+        const updated: Record<string, any> = {
+          ...art,
+          status: nextStatus,
+          publishedAt: nextStatus === 'PUBLISHED' ? todayStr : art.publishedAt || todayStr,
+          updatedAt: todayStr
+        };
+        delete updated.scheduledAt;
+        delete updated.scheduleBatchId;
+        if (isFirebaseCloudConnected) {
+          await saveArticleToFirestore(updated as any);
+        }
+        await api.articles.update(art.id, updated).catch(() => null);
+        updatedCount++;
+      }
+      setSelectedIds([]);
+      setSuccessMsg(
+        nextStatus === 'PUBLISHED'
+          ? `সফলভাবে ${updatedCount}টি আর্টিকেল একসাথে পাবলিশ করা হয়েছে!`
+          : `${updatedCount}টি আর্টিকেল ড্রাফটে সরানো হয়েছে।`
+      );
+      await refreshPublicData();
+      await loadArticles();
+    } catch (err: any) {
+      setError(formatFirestoreErrorForUser(err, 'Bulk update failed'));
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedIds.length === 0) return;
+    setError(null);
+    setSuccessMsg(null);
+    setBulkBusy(true);
+    try {
+      const idsToDelete = [...selectedIds];
+      for (const id of idsToDelete) {
+        if (isFirebaseCloudConnected) {
+          await deleteArticleFromFirestore(id);
+        }
+        await api.articles.delete(id).catch(() => {});
+      }
+      setCloudArticles((prev) => prev.filter((a) => !idsToDelete.includes(a.id)));
+      setSelectedIds([]);
+      setConfirmBulkDelete(false);
+      setSuccessMsg(`${idsToDelete.length}টি আর্টিকেল ডিলিট করা হয়েছে।`);
+      await refreshPublicData();
+    } catch (err: any) {
+      setError(formatFirestoreErrorForUser(err, 'Bulk delete failed'));
+      setConfirmBulkDelete(false);
+    } finally {
+      setBulkBusy(false);
     }
   };
 
@@ -622,14 +689,14 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({ initialFil
                   const allSelected = visibleIds.every((id) => selectedIds.includes(id));
                   if (allSelected) {
                     setSelectedIds((prev) => prev.filter((id) => !visibleIds.includes(id)));
+                    setConfirmBulkDelete(false);
                   } else {
                     setSelectedIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
-                    setShowBulkScheduler(true);
                   }
                 }}
                 className="px-2.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold rounded-xl whitespace-nowrap cursor-pointer"
               >
-                {filtered.every((a) => selectedIds.includes(a.id)) ? 'Deselect All' : 'Select Visible'}
+                {filtered.every((a) => selectedIds.includes(a.id)) ? 'Deselect All' : 'Select All'}
               </button>
             )}
             <div className="relative flex-1 sm:max-w-xs">
@@ -644,6 +711,86 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({ initialFil
             </div>
           </div>
         </div>
+
+        {/* MULTI-SELECT BULK ACTION BAR */}
+        {selectedIds.length > 0 && (
+          <div className="p-3.5 bg-blue-50 border border-blue-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2 font-bold text-blue-950">
+              <CheckSquare className="w-4 h-4 text-blue-600 shrink-0" />
+              <span>{selectedIds.length}টি আর্টিকেল সিলেক্ট করা হয়েছে</span>
+            </div>
+            <div className="flex items-center flex-wrap gap-1.5">
+              <button
+                type="button"
+                disabled={bulkBusy}
+                onClick={() => handleBulkStatusUpdate('PUBLISHED')}
+                className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg cursor-pointer disabled:opacity-50 flex items-center gap-1"
+              >
+                <Rocket className="w-3.5 h-3.5" />
+                <span>Publish Selected</span>
+              </button>
+              <button
+                type="button"
+                disabled={bulkBusy}
+                onClick={() => handleBulkStatusUpdate('DRAFT')}
+                className="px-2.5 py-1.5 bg-white hover:bg-amber-50 text-amber-800 border border-amber-200 font-bold rounded-lg cursor-pointer disabled:opacity-50"
+              >
+                Move to Draft
+              </button>
+              <button
+                type="button"
+                disabled={bulkBusy}
+                onClick={() => setShowBulkScheduler(true)}
+                className="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-lg cursor-pointer disabled:opacity-50 flex items-center gap-1"
+              >
+                <CalendarClock className="w-3.5 h-3.5" />
+                <span>Bulk Schedule</span>
+              </button>
+
+              {confirmBulkDelete ? (
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={bulkBusy}
+                    onClick={handleBulkDelete}
+                    className="px-3 py-1.5 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-lg cursor-pointer disabled:opacity-50"
+                  >
+                    {bulkBusy ? 'Deleting...' : `Confirm Delete (${selectedIds.length})`}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={bulkBusy}
+                    onClick={() => setConfirmBulkDelete(false)}
+                    className="px-2.5 py-1.5 bg-white border border-slate-200 text-slate-600 font-semibold rounded-lg cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => setConfirmBulkDelete(true)}
+                  className="px-2.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-lg cursor-pointer disabled:opacity-50 flex items-center gap-1"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Delete Selected</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedIds([]);
+                  setConfirmBulkDelete(false);
+                }}
+                className="px-2.5 py-1.5 bg-white border border-slate-200 text-slate-600 hover:text-slate-900 font-semibold rounded-lg cursor-pointer"
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* ARTICLES LIST */}
         <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">

@@ -12,7 +12,10 @@ import {
   X,
   CheckCircle,
   Eye,
-  Check
+  Check,
+  CheckSquare,
+  Square,
+  AlertCircle
 } from 'lucide-react';
 
 export const AdminComparisonsPage: React.FC = () => {
@@ -22,6 +25,11 @@ export const AdminComparisonsPage: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingComp, setEditingComp] = useState<any | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   const [form, setForm] = useState({
     title: '',
@@ -126,19 +134,60 @@ export const AdminComparisonsPage: React.FC = () => {
       await loadComparisons();
       await refreshPublicData();
     } catch (err: any) {
-      alert(`Error saving comparison: ${err.message}`);
+      setErrorMsg(`Error saving comparison: ${err.message}`);
     }
   };
 
   const handleDelete = async (c: any) => {
-    if (!window.confirm(`Delete comparison "${c.title}"?`)) return;
+    const key = c.id || c.slug;
     try {
-      await api.comparisons.delete(c.id || c.slug);
+      await api.comparisons.delete(key);
+      setPendingDeleteId(null);
+      setSelectedIds((prev) => prev.filter((id) => id !== key));
       setToastMsg('Comparison deleted');
       await loadComparisons();
       await refreshPublicData();
     } catch (err: any) {
-      alert(`Error: ${err.message}`);
+      setErrorMsg(`Error: ${err.message}`);
+      setPendingDeleteId(null);
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedIds.length === 0) return;
+    setBulkDeleting(true);
+    setErrorMsg(null);
+    try {
+      for (const id of selectedIds) {
+        await api.comparisons.delete(id).catch(() => {});
+      }
+      setToastMsg(`${selectedIds.length} comparisons deleted`);
+      setSelectedIds([]);
+      setConfirmBulkDelete(false);
+      await loadComparisons();
+      await refreshPublicData();
+    } catch (err: any) {
+      setErrorMsg(`Bulk delete failed: ${err.message}`);
+      setConfirmBulkDelete(false);
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
+  const toggleSelect = (key: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(key) ? prev.filter((x) => x !== key) : [...prev, key]
+    );
+  };
+
+  const toggleSelectAll = () => {
+    const allIds = safeComparisons.map((c) => c.id || c.slug);
+    const allSelected = allIds.length > 0 && allIds.every((id) => selectedIds.includes(id));
+    if (allSelected) {
+      setSelectedIds([]);
+      setConfirmBulkDelete(false);
+    } else {
+      setSelectedIds(allIds);
     }
   };
 
@@ -157,11 +206,76 @@ export const AdminComparisonsPage: React.FC = () => {
       }
     >
       <div className="space-y-4">
-        
+        {errorMsg && (
+          <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs font-semibold flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
         {toastMsg && (
           <div className="fixed bottom-6 right-6 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-xl text-xs font-semibold flex items-center gap-2">
             <CheckCircle className="w-4 h-4 text-emerald-400" />
             <span>{toastMsg}</span>
+          </div>
+        )}
+
+        {safeComparisons.length > 0 && (
+          <div className="bg-white px-4 py-3 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={toggleSelectAll}
+                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl flex items-center gap-1.5 cursor-pointer"
+              >
+                {safeComparisons.every((c) => selectedIds.includes(c.id || c.slug)) ? (
+                  <>
+                    <CheckSquare className="w-3.5 h-3.5 text-blue-600" />
+                    <span>Deselect All</span>
+                  </>
+                ) : (
+                  <>
+                    <Square className="w-3.5 h-3.5" />
+                    <span>Select All ({safeComparisons.length})</span>
+                  </>
+                )}
+              </button>
+              {selectedIds.length > 0 && (
+                <span className="font-bold text-blue-700">{selectedIds.length} selected</span>
+              )}
+            </div>
+
+            {selectedIds.length > 0 && (
+              <div className="flex items-center gap-2">
+                {confirmBulkDelete ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={bulkDeleting}
+                      onClick={handleBulkDelete}
+                      className="px-3 py-1.5 bg-rose-600 text-white font-bold rounded-lg cursor-pointer"
+                    >
+                      {bulkDeleting ? 'Deleting...' : `Confirm Delete (${selectedIds.length})`}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmBulkDelete(false)}
+                      className="px-2.5 py-1.5 bg-white border border-slate-200 text-slate-600 font-semibold rounded-lg cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmBulkDelete(true)}
+                    className="px-3 py-1.5 bg-rose-600 text-white font-bold rounded-lg flex items-center gap-1 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete Selected</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         )}
 
@@ -175,14 +289,26 @@ export const AdminComparisonsPage: React.FC = () => {
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
-              {safeComparisons.map((c) => (
-                <div key={c.id} className="p-5 flex items-center justify-between gap-4 hover:bg-slate-50/70 transition-colors">
-                  <div className="min-w-0">
-                    <span className="font-bold text-xs text-slate-900 block truncate">{c.title}</span>
-                    <div className="flex items-center gap-3 text-[11px] text-slate-500 mt-1">
-                      <span className="font-mono text-slate-400">/compare/{c.slug}</span>
-                      <span>•</span>
-                      <span className="text-emerald-700 font-semibold">Verdict: {c.verdict ? c.verdict.slice(0, 40) + '...' : 'Available'}</span>
+              {safeComparisons.map((c) => {
+                const cKey = c.id || c.slug;
+                const isSelected = selectedIds.includes(cKey);
+                return (
+                <div key={cKey} className={`p-5 flex items-center justify-between gap-4 transition-colors ${isSelected ? 'bg-blue-50/40' : 'hover:bg-slate-50/70'}`}>
+                  <div className="flex items-start gap-3 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => toggleSelect(cKey)}
+                      className="mt-0.5 text-slate-400 hover:text-blue-600 cursor-pointer shrink-0"
+                    >
+                      {isSelected ? <CheckSquare className="w-4 h-4 text-blue-600" /> : <Square className="w-4 h-4" />}
+                    </button>
+                    <div className="min-w-0">
+                      <span className="font-bold text-xs text-slate-900 block truncate">{c.title}</span>
+                      <div className="flex items-center gap-3 text-[11px] text-slate-500 mt-1">
+                        <span className="font-mono text-slate-400">/compare/{c.slug}</span>
+                        <span>•</span>
+                        <span className="text-emerald-700 font-semibold">Verdict: {c.verdict ? c.verdict.slice(0, 40) + '...' : 'Available'}</span>
+                      </div>
                     </div>
                   </div>
 
@@ -203,16 +329,28 @@ export const AdminComparisonsPage: React.FC = () => {
                     >
                       <ExternalLink className="w-4 h-4" />
                     </a>
-                    <button
-                      onClick={() => handleDelete(c)}
-                      className="p-1.5 hover:bg-rose-50 text-slate-400 hover:text-rose-600 rounded-lg transition-colors"
-                      title="Delete"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    {pendingDeleteId === cKey ? (
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(c)}
+                        className="px-2 py-1 bg-rose-600 text-white text-[10px] font-bold rounded-lg cursor-pointer"
+                      >
+                        Confirm
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setPendingDeleteId(cKey)}
+                        className="p-1.5 hover:bg-rose-50 text-slate-400 hover:text-rose-600 rounded-lg transition-colors cursor-pointer"
+                        title="Delete"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

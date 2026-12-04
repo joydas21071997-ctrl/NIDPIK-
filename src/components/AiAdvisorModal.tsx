@@ -150,9 +150,9 @@ export const AiAdvisorModal: React.FC = () => {
             <div className="w-10 h-10 rounded-xl bg-blue-500/20 border border-blue-400/30 flex items-center justify-center text-blue-300">
               <Sparkles className="w-5 h-5 text-amber-300 animate-pulse" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="font-bold text-base sm:text-lg tracking-tight">NIDPIK AI Buying Advisor</h3>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <h3 className="font-bold text-sm sm:text-lg tracking-tight">NIDPIK AI Buying Advisor</h3>
                 <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-blue-500/30 text-blue-200 border border-blue-400/20">
                   Grounded in Honest Picks
                 </span>
@@ -457,10 +457,10 @@ export const AiAdvisorModal: React.FC = () => {
               </div>
 
               {/* FOOTER DISCLOSURE */}
-              <div className="text-[11px] text-slate-400 bg-slate-50 border border-slate-100 rounded-lg p-3 flex items-center justify-between">
-                <span className="flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-blue-600" />
-                  NIDPIK Editorial Transparency: Zero sponsored placement in AI recommendations.
+              <div className="text-[11px] text-slate-400 bg-slate-50 border border-slate-100 rounded-lg p-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+                <span className="flex items-start sm:items-center gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5 text-blue-600 shrink-0 mt-0.5 sm:mt-0" />
+                  <span>NIDPIK Editorial Transparency: Zero sponsored placement in AI recommendations.</span>
                 </span>
                 <button
                   type="button"
@@ -469,7 +469,7 @@ export const AiAdvisorModal: React.FC = () => {
                     setQuery('');
                     setTimeout(() => inputRef.current?.focus(), 50);
                   }}
-                  className="text-blue-600 hover:underline flex items-center gap-1 font-medium"
+                  className="text-blue-600 hover:underline flex items-center gap-1 font-medium shrink-0"
                 >
                   <RotateCcw className="w-3 h-3" />
                   Ask another question

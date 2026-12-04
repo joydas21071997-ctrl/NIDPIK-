@@ -11,7 +11,7 @@ export const BuyingGuidesPage: React.FC = () => {
   const { navigate } = useApp();
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6 sm:space-y-8 w-full min-w-0 overflow-x-clip">
       <Breadcrumbs items={[{ label: 'Buying Guides' }]} />
 
       <div className="space-y-2">
@@ -90,7 +90,7 @@ export const BuyingGuideDetailPage: React.FC<BuyingGuideDetailPageProps> = ({ sl
     .filter(Boolean);
 
   return (
-    <div className="max-w-4xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6 sm:space-y-10 overflow-hidden text-left">
+    <div className="max-w-4xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6 sm:space-y-10 w-full min-w-0 overflow-x-clip text-left">
       {/* BREADCRUMBS */}
       <Breadcrumbs
         items={[
@@ -248,7 +248,7 @@ export const BuyingGuideDetailPage: React.FC<BuyingGuideDetailPageProps> = ({ sl
 
       {/* AUTHOR BIO */}
       {author && (
-        <div className="p-6 bg-slate-50 rounded-2xl border border-slate-200 flex items-center gap-4">
+        <div className="p-4 sm:p-6 bg-slate-50 rounded-2xl border border-slate-200 flex items-center gap-3.5 sm:gap-4">
           <img
             src={author.avatar}
             alt={author.name}

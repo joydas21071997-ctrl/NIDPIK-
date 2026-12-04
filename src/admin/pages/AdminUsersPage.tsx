@@ -21,6 +21,8 @@ export const AdminUsersPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const [form, setForm] = useState({
     name: '',
@@ -61,43 +63,51 @@ export const AdminUsersPage: React.FC = () => {
   const safeUsers = Array.isArray(users) && users.length > 0 ? users : [defaultAdmin];
 
   const handleRoleChange = async (userId: string, newRole: string) => {
+    setErrorMsg(null);
     try {
       await api.users.updateRole(userId, newRole);
       setUsers(prev => prev.map(u => u.id === userId ? { ...u, role: newRole } : u));
       setToastMsg('User role updated');
     } catch (err: any) {
-      alert(`Error updating role: ${err.message}`);
+      setErrorMsg(`Error updating role: ${err.message}`);
     }
   };
 
   const handleStatusToggle = async (userId: string, currentStatus: string) => {
+    setErrorMsg(null);
     const nextStatus = currentStatus === 'active' ? 'disabled' : 'active';
     try {
       await api.users.updateStatus(userId, nextStatus as any);
       setUsers(prev => prev.map(u => u.id === userId ? { ...u, status: nextStatus } : u));
       setToastMsg(`User marked as ${nextStatus}`);
     } catch (err: any) {
-      alert(`Error updating status: ${err.message}`);
+      setErrorMsg(`Error updating status: ${err.message}`);
     }
   };
 
   const handleDelete = async (u: any) => {
+    setErrorMsg(null);
     if (u.id === adminUser?.id) {
-      alert('You cannot delete your own account.');
+      setErrorMsg('You cannot delete your own account.');
       return;
     }
-    if (!window.confirm(`Delete administrative user "${u.name}" (${u.email})?`)) return;
+    if (confirmDeleteId !== u.id) {
+      setConfirmDeleteId(u.id);
+      return;
+    }
     try {
       await api.users.delete(u.id);
       setUsers(prev => prev.filter(x => x.id !== u.id));
+      setConfirmDeleteId(null);
       setToastMsg('User deleted');
     } catch (err: any) {
-      alert(`Error deleting user: ${err.message}`);
+      setErrorMsg(`Error deleting user: ${err.message}`);
     }
   };
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorMsg(null);
     try {
       await api.users.create(form);
       setModalOpen(false);
@@ -105,7 +115,7 @@ export const AdminUsersPage: React.FC = () => {
       setToastMsg('New administrative user created');
       await loadUsers();
     } catch (err: any) {
-      alert(`Error creating user: ${err.message}`);
+      setErrorMsg(`Error creating user: ${err.message}`);
     }
   };
 
@@ -132,99 +142,130 @@ export const AdminUsersPage: React.FC = () => {
           </div>
         )}
 
+        {errorMsg && (
+          <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-2xl text-rose-700 text-xs flex items-center justify-between gap-2">
+            <span className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+              <span>{errorMsg}</span>
+            </span>
+            <button onClick={() => setErrorMsg(null)} className="text-rose-500 hover:text-rose-700 font-bold">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
           {loading ? (
             <div className="py-24 text-center text-xs text-slate-400">Loading user accounts...</div>
           ) : (
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                  <th className="py-3 px-5">User</th>
-                  <th className="py-3 px-5">Role</th>
-                  <th className="py-3 px-5">Status</th>
-                  <th className="py-3 px-5">Last Login</th>
-                  <th className="py-3 px-5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-xs">
-                {safeUsers.map((u) => {
-                  const isCurrent = u.id === adminUser?.id;
-                  return (
-                    <tr key={u.id} className="hover:bg-slate-50/70">
-                      <td className="py-3.5 px-5">
-                        <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center font-bold text-slate-700 uppercase">
-                            {u.name.slice(0, 2)}
-                          </div>
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="font-bold text-slate-900">{u.name}</span>
-                              {isCurrent && (
-                                <span className="text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded font-bold">You</span>
-                              )}
+            <div className="overflow-x-auto w-full">
+              <table className="w-full min-w-[600px] text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                    <th className="py-3 px-5">User</th>
+                    <th className="py-3 px-5">Role</th>
+                    <th className="py-3 px-5">Status</th>
+                    <th className="py-3 px-5">Last Login</th>
+                    <th className="py-3 px-5 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-xs">
+                  {safeUsers.map((u) => {
+                    const isCurrent = u.id === adminUser?.id;
+                    return (
+                      <tr key={u.id} className="hover:bg-slate-50/70">
+                        <td className="py-3.5 px-5">
+                          <div className="flex items-center gap-3">
+                            <div className="w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center font-bold text-slate-700 uppercase shrink-0">
+                              {u.name.slice(0, 2)}
                             </div>
-                            <span className="text-[11px] text-slate-500 font-mono block">
-                              {u.role === 'OWNER' || u.id === 'user_owner' ? 'admin@nidpik.com' : u.email}
-                            </span>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="font-bold text-slate-900 truncate">{u.name}</span>
+                                {isCurrent && (
+                                  <span className="text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded font-bold shrink-0">You</span>
+                                )}
+                              </div>
+                              <span className="text-[11px] text-slate-500 font-mono block truncate">
+                                {u.role === 'OWNER' || u.id === 'user_owner' ? 'admin@nidpik.com' : u.email}
+                              </span>
+                            </div>
                           </div>
-                        </div>
-                      </td>
+                        </td>
 
-                      <td className="py-3.5 px-5">
-                        {adminUser?.role === 'OWNER' && !isCurrent ? (
-                          <select
-                            value={u.role}
-                            onChange={(e) => handleRoleChange(u.id, e.target.value)}
-                            className="px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold"
-                          >
-                            <option value="OWNER">OWNER</option>
-                            <option value="ADMIN">ADMIN</option>
-                            <option value="EDITOR">EDITOR</option>
-                          </select>
-                        ) : (
-                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider ${
-                            u.role === 'OWNER' ? 'bg-amber-100 text-amber-800' :
-                            u.role === 'ADMIN' ? 'bg-blue-100 text-blue-800' : 'bg-slate-100 text-slate-800'
-                          }`}>
-                            {u.role}
-                          </span>
-                        )}
-                      </td>
+                        <td className="py-3.5 px-5 whitespace-nowrap">
+                          {adminUser?.role === 'OWNER' && !isCurrent ? (
+                            <select
+                              value={u.role}
+                              onChange={(e) => handleRoleChange(u.id, e.target.value)}
+                              className="px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold"
+                            >
+                              <option value="OWNER">OWNER</option>
+                              <option value="ADMIN">ADMIN</option>
+                              <option value="EDITOR">EDITOR</option>
+                            </select>
+                          ) : (
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider ${
+                              u.role === 'OWNER' ? 'bg-amber-100 text-amber-800' :
+                              u.role === 'ADMIN' ? 'bg-blue-100 text-blue-800' : 'bg-slate-100 text-slate-800'
+                            }`}>
+                              {u.role}
+                            </span>
+                          )}
+                        </td>
 
-                      <td className="py-3.5 px-5">
-                        <button
-                          disabled={isCurrent}
-                          onClick={() => handleStatusToggle(u.id, u.status)}
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase ${
-                            u.status === 'active'
-                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                              : 'bg-rose-50 text-rose-700 border border-rose-200'
-                          } ${isCurrent ? 'cursor-default' : 'cursor-pointer hover:opacity-80'}`}
-                        >
-                          {u.status}
-                        </button>
-                      </td>
-
-                      <td className="py-3.5 px-5 text-slate-500 font-mono text-[11px]">
-                        {u.lastLogin ? new Date(u.lastLogin).toLocaleDateString() : 'Never'}
-                      </td>
-
-                      <td className="py-3.5 px-5 text-right">
-                        {!isCurrent && (
+                        <td className="py-3.5 px-5 whitespace-nowrap">
                           <button
-                            onClick={() => handleDelete(u)}
-                            className="p-1.5 hover:bg-rose-50 text-slate-400 hover:text-rose-600 rounded-lg transition-colors"
-                            title="Delete user"
+                            disabled={isCurrent}
+                            onClick={() => handleStatusToggle(u.id, u.status)}
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase ${
+                              u.status === 'active'
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                : 'bg-rose-50 text-rose-700 border border-rose-200'
+                            } ${isCurrent ? 'cursor-default' : 'cursor-pointer hover:opacity-80'}`}
                           >
-                            <Trash2 className="w-4 h-4" />
+                            {u.status}
                           </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        </td>
+
+                        <td className="py-3.5 px-5 text-slate-500 font-mono text-[11px] whitespace-nowrap">
+                          {u.lastLogin ? new Date(u.lastLogin).toLocaleDateString() : 'Never'}
+                        </td>
+
+                        <td className="py-3.5 px-5 text-right whitespace-nowrap">
+                          {!isCurrent && (
+                            confirmDeleteId === u.id ? (
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  onClick={() => handleDelete(u)}
+                                  className="px-2 py-1 bg-rose-600 text-white text-[11px] font-bold rounded-lg hover:bg-rose-500"
+                                >
+                                  Confirm
+                                </button>
+                                <button
+                                  onClick={() => setConfirmDeleteId(null)}
+                                  className="px-2 py-1 bg-slate-100 text-slate-600 text-[11px] font-semibold rounded-lg"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                onClick={() => handleDelete(u)}
+                                className="p-1.5 hover:bg-rose-50 text-slate-400 hover:text-rose-600 rounded-lg transition-colors"
+                                title="Delete user"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
 

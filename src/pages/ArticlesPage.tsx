@@ -7,6 +7,7 @@ import { ProductCard } from '../components/ProductCard';
 import { safeOpenExternal, sanitizeImageSrc } from '../utils/url';
 import { isArticleLive, getEffectiveArticleStatus, formatScheduledDisplay } from '../utils/articleVisibility';
 import { ArticleContentRenderer } from '../components/ArticleContentRenderer';
+import { TableOfContents } from '../components/TableOfContents';
 import { FileText, ArrowRight, ArrowLeft, Tag, Search, Clock, RotateCcw, Check, Copy, MessageCircle, Twitter, CheckCircle2, Sparkles, HelpCircle } from 'lucide-react';
 
 export const ArticlesPage: React.FC = () => {
@@ -49,7 +50,7 @@ export const ArticlesPage: React.FC = () => {
   const displayedArticles = filteredArticles.slice(0, visibleCount);
 
   return (
-    <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-5 sm:space-y-8 overflow-hidden">
+    <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-5 sm:space-y-8 overflow-x-clip w-full min-w-0">
       <Breadcrumbs items={[{ label: 'Articles & Guides' }]} />
 
       {/* Hero / Header banner */}
@@ -428,10 +429,10 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ slug }) =>
   };
 
   return (
-    <div className="max-w-3xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6 sm:space-y-8 overflow-hidden text-left">
+    <div className="max-w-3xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6 sm:space-y-8 overflow-x-clip w-full min-w-0 text-left">
       {!articleIsLive && isAdminAuthenticated && (
-        <div className="p-3.5 bg-amber-50 border border-amber-300 rounded-2xl text-amber-900 text-xs flex items-center justify-between gap-3">
-          <span>
+        <div className="p-3.5 bg-amber-50 border border-amber-300 rounded-2xl text-amber-900 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <span className="min-w-0 break-words">
             <strong>Admin Preview Mode:</strong> Status is currently{' '}
             <span className="font-mono font-bold uppercase">{getEffectiveArticleStatus(article)}</span>
             {article.scheduledAt && getEffectiveArticleStatus(article) === 'SCHEDULED'
@@ -442,7 +443,7 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ slug }) =>
           <button
             type="button"
             onClick={() => navigate(`/admin/articles/${article.id}`)}
-            className="px-3 py-1 bg-amber-600 text-white font-bold rounded-lg shrink-0 cursor-pointer"
+            className="px-3 py-1 bg-amber-600 text-white font-bold rounded-lg shrink-0 self-start sm:self-auto cursor-pointer"
           >
             Back to Editor
           </button>
@@ -614,8 +615,11 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ slug }) =>
         </section>
       )}
 
+      {/* TABLE OF CONTENTS */}
+      <TableOfContents content={article.content} />
+
       {/* ARTICLE BODY PROSE */}
-      <article>
+      <article className="w-full max-w-full min-w-0 overflow-x-clip">
         <ArticleContentRenderer content={article.content} />
       </article>
 

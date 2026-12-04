@@ -54,7 +54,16 @@ const ALLOWED_CLASS_NAMES = new Set([
   'nidpik-callout',
   'nidpik-box-table',
   'nidpik-table-wrap',
-  'nidpik-article-figure'
+  'nidpik-article-figure',
+  'nidpik-figure-compact',
+  'nidpik-img-sm',
+  'nidpik-img-md',
+  'nidpik-img-lg',
+  'nidpik-split-left',
+  'nidpik-split-right',
+  'nidpik-split-media',
+  'nidpik-split-body',
+  'nidpik-inline-card'
 ]);
 
 const SAFE_COLOR_RE = /^(#[0-9a-fA-F]{3,8}|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)|rgba\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*(0|1|0?\.\d+)\s*\))$/;
@@ -366,6 +375,7 @@ export function normalizeGoogleDocsHtml(pastedHtml: string): string {
     allCells.forEach((cell) => {
       cell.removeAttribute('width');
       cell.removeAttribute('height');
+      cell.removeAttribute('nowrap');
       const safeStyle = sanitizeInlineStyle(cell.getAttribute('style'));
       if (safeStyle) {
         cell.setAttribute('style', safeStyle);
@@ -659,6 +669,58 @@ export function extractArticlePlainText(raw: string | string[] | undefined | nul
     .trim();
 }
 
+export interface TocItem {
+  id: string;
+  text: string;
+  level: 1 | 2 | 3;
+}
+
+export function createHeadingIdAssigner(): (rawText: string) => string {
+  const seen = new Map<string, number>();
+  let seq = 0;
+  return (rawText: string): string => {
+    seq += 1;
+    const slug = rawText
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[^\w\s-]/g, '')
+      .trim()
+      .replace(/[\s_-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 48);
+    const base = slug ? `toc-${slug}` : `toc-section-${seq}`;
+    const prev = seen.get(base) || 0;
+    seen.set(base, prev + 1);
+    return prev === 0 ? base : `${base}-${prev + 1}`;
+  };
+}
+
+/**
+ * Extracts a structured Table of Contents from HTML or Markdown article content.
+ */
+export function extractTableOfContents(raw: string | string[] | undefined | null): TocItem[] {
+  const safeHtml = renderArticleToSafeHtml(raw);
+  if (!safeHtml || typeof DOMParser === 'undefined') return [];
+
+  const doc = new DOMParser().parseFromString(safeHtml, 'text/html');
+  const assignId = createHeadingIdAssigner();
+  const items: TocItem[] = [];
+
+  doc.body.querySelectorAll('h1, h2, h3').forEach((el) => {
+    const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+    if (!text) return;
+    const tag = el.tagName.toLowerCase();
+    const level: 1 | 2 | 3 = tag === 'h1' ? 1 : tag === 'h2' ? 2 : 3;
+    items.push({
+      id: assignId(text),
+      text,
+      level
+    });
+  });
+
+  return items;
+}
+
 export function analyzeArticleContentSignals(raw: string | string[] | undefined | null) {
   const rawStr = normalizeContentToString(raw);
   const plainText = extractArticlePlainText(rawStr);
@@ -686,3 +748,4 @@ export function analyzeArticleContentSignals(raw: string | string[] | undefined 
     hasTable
   };
 }
+
