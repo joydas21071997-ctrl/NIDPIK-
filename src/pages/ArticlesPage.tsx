@@ -4,65 +4,10 @@ import { articles, getArticleBySlug, getAuthorById, getProductBySlug } from '../
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { DisclosureBox } from '../components/DisclosureBox';
 import { ProductCard } from '../components/ProductCard';
-import { safeOpenExternal, sanitizeImageSrc, sanitizeExternalUrl } from '../utils/url';
+import { safeOpenExternal, sanitizeImageSrc } from '../utils/url';
 import { isArticleLive, getEffectiveArticleStatus, formatScheduledDisplay } from '../utils/articleVisibility';
+import { ArticleContentRenderer } from '../components/ArticleContentRenderer';
 import { FileText, ArrowRight, ArrowLeft, Tag, Search, Clock, RotateCcw, Check, Copy, MessageCircle, Twitter, CheckCircle2, Sparkles, HelpCircle } from 'lucide-react';
-
-function renderInlineMarkdown(text: string): React.ReactNode[] {
-  const tokens: React.ReactNode[] = [];
-  const pattern = /(\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g;
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
-  let keyIdx = 0;
-
-  while ((match = pattern.exec(text)) !== null) {
-    if (match.index > lastIndex) {
-      tokens.push(text.slice(lastIndex, match.index));
-    }
-    const seg = match[0];
-    if (seg.startsWith('**') && seg.endsWith('**')) {
-      tokens.push(
-        <strong key={keyIdx++} className="font-bold text-slate-900">
-          {seg.slice(2, -2)}
-        </strong>
-      );
-    } else if (seg.startsWith('*') && seg.endsWith('*')) {
-      tokens.push(
-        <em key={keyIdx++} className="italic">
-          {seg.slice(1, -1)}
-        </em>
-      );
-    } else if (seg.startsWith('[')) {
-      const linkMatch = seg.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
-      if (linkMatch) {
-        const safeUrl = sanitizeExternalUrl(linkMatch[2]);
-        if (safeUrl) {
-          tokens.push(
-            <a
-              key={keyIdx++}
-              href={safeUrl}
-              target="_blank"
-              rel="noopener noreferrer nofollow"
-              className="text-blue-600 hover:underline font-semibold"
-            >
-              {linkMatch[1]}
-            </a>
-          );
-        } else {
-          tokens.push(linkMatch[1]);
-        }
-      } else {
-        tokens.push(seg);
-      }
-    }
-    lastIndex = pattern.lastIndex;
-  }
-
-  if (lastIndex < text.length) {
-    tokens.push(text.slice(lastIndex));
-  }
-  return tokens;
-}
 
 export const ArticlesPage: React.FC = () => {
   const { navigate, articles: contextArticles } = useApp();
@@ -225,12 +170,12 @@ export const ArticlesPage: React.FC = () => {
               className="nidpik-card rounded-xl sm:rounded-2xl p-2.5 sm:p-4 cursor-pointer group flex flex-row sm:flex-col gap-2.5 sm:gap-3.5 items-center sm:items-stretch justify-between transition-all hover:shadow-md border border-slate-200 hover:border-blue-400 bg-white"
             >
               {/* Thumbnail */}
-              <div className="w-20 h-20 min-w-[5rem] xs:w-24 xs:h-24 xs:min-w-[6rem] sm:w-full sm:aspect-16/10 rounded-lg sm:rounded-xl overflow-hidden bg-slate-100 shrink-0 relative">
+              <div className="w-20 h-20 min-w-[5rem] xs:w-24 xs:h-24 xs:min-w-[6rem] sm:w-full sm:aspect-video rounded-lg sm:rounded-xl overflow-hidden bg-slate-100 shrink-0 relative">
                 <img
                   src={sanitizeImageSrc(art.image || art.coverImage, 'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=800&q=80')}
                   alt={art.title}
                   loading="lazy"
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                  className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300"
                 />
               </div>
 
@@ -352,11 +297,6 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ slug }) =>
   const author = allAuthors.find((a) => a.id === article.authorId) || getAuthorById(article.authorId);
 
   const heroImage = sanitizeImageSrc(article.image || article.coverImage, 'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=800&q=80');
-  const articleParagraphs = Array.isArray(article.content)
-    ? article.content
-    : typeof (article as any).content === 'string'
-    ? String((article as any).content).split('\n\n').filter(Boolean)
-    : [];
   const geoSummary = article.geoSummary?.trim() || '';
   const geoTargetQuery = article.geoTargetQuery?.trim() || '';
   const geoKeyFacts = Array.isArray(article.geoKeyFacts) ? article.geoKeyFacts.filter(Boolean) : [];
@@ -619,13 +559,13 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ slug }) =>
         </div>
       </header>
 
-      {/* HERO IMAGE */}
+      {/* HERO IMAGE (Full uncropped cover display) */}
       <figure className="space-y-2">
-        <div className="rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xs border border-slate-200 aspect-16/9 sm:aspect-16/10 bg-slate-100 relative">
+        <div className="rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xs border border-slate-200 bg-slate-100 flex items-center justify-center">
           <img
             src={heroImage}
             alt={article.title}
-            className="w-full h-full object-cover"
+            className="w-full h-auto max-h-[560px] object-contain mx-auto"
           />
         </div>
       </figure>
@@ -675,85 +615,8 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ slug }) =>
       )}
 
       {/* ARTICLE BODY PROSE */}
-      <article className="space-y-4 sm:space-y-5 text-slate-800 text-[15px] sm:text-base leading-relaxed sm:leading-7">
-        {articleParagraphs.map((paragraph, index) => {
-          const trimmed = paragraph.trim();
-
-          const imgMatch = trimmed.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
-          if (imgMatch) {
-            const safeImg = sanitizeImageSrc(imgMatch[2], '');
-            if (!safeImg) return null;
-            return (
-              <figure key={index} className="my-4 rounded-2xl overflow-hidden border border-slate-200 bg-slate-50">
-                <img
-                  src={safeImg}
-                  alt={imgMatch[1] || article.title}
-                  loading="lazy"
-                  className="w-full max-h-[480px] object-contain mx-auto"
-                />
-                {imgMatch[1] && (
-                  <figcaption className="px-4 py-2 text-xs text-slate-500 text-center border-t border-slate-100">
-                    {imgMatch[1]}
-                  </figcaption>
-                )}
-              </figure>
-            );
-          }
-
-          if (trimmed.startsWith('### ')) {
-            return (
-              <h3 key={index} className="text-base sm:text-lg font-bold text-slate-900 pt-2">
-                {renderInlineMarkdown(trimmed.slice(4))}
-              </h3>
-            );
-          }
-
-          if (trimmed.startsWith('## ')) {
-            return (
-              <h2 key={index} className="text-lg sm:text-2xl font-extrabold text-slate-900 pt-3">
-                {renderInlineMarkdown(trimmed.slice(3))}
-              </h2>
-            );
-          }
-
-          if (trimmed.startsWith('> ')) {
-            return (
-              <blockquote
-                key={index}
-                className="pl-4 border-l-4 border-blue-500 bg-slate-50 py-3 pr-4 rounded-r-xl text-slate-700 italic text-sm sm:text-base"
-              >
-                {renderInlineMarkdown(trimmed.slice(2))}
-              </blockquote>
-            );
-          }
-
-          // If paragraph begins with check/tip/step, style as a callout card
-          const isCallout =
-            trimmed.startsWith('Check #') ||
-            trimmed.startsWith('Critical tip:') ||
-            trimmed.startsWith('Tip:') ||
-            trimmed.startsWith('Pro Tip:');
-
-          if (isCallout) {
-            return (
-              <div
-                key={index}
-                className="p-3.5 sm:p-4 bg-blue-50/60 rounded-xl sm:rounded-2xl border border-blue-200/80 text-slate-800 text-xs sm:text-sm leading-relaxed"
-              >
-                <div className="flex items-start gap-2.5">
-                  <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
-                  <div>{renderInlineMarkdown(trimmed)}</div>
-                </div>
-              </div>
-            );
-          }
-
-          return (
-            <p key={index} className="text-slate-700 leading-relaxed sm:leading-7">
-              {renderInlineMarkdown(paragraph)}
-            </p>
-          );
-        })}
+      <article>
+        <ArticleContentRenderer content={article.content} />
       </article>
 
       {/* FREQUENTLY ASKED QUESTIONS (GEO FAQ SECTION) */}
@@ -862,12 +725,12 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ slug }) =>
                 }}
                 className="nidpik-card rounded-xl sm:rounded-2xl p-2.5 sm:p-4 cursor-pointer group flex flex-row sm:flex-col gap-2.5 sm:gap-3.5 items-center sm:items-stretch justify-between transition-all hover:shadow-md border border-slate-200 hover:border-blue-400 bg-white"
               >
-                <div className="w-20 h-20 min-w-[5rem] xs:w-24 xs:h-24 xs:min-w-[6rem] sm:w-full sm:aspect-16/10 rounded-lg sm:rounded-xl overflow-hidden bg-slate-100 shrink-0 relative">
+                <div className="w-20 h-20 min-w-[5rem] xs:w-24 xs:h-24 xs:min-w-[6rem] sm:w-full sm:aspect-video rounded-lg sm:rounded-xl overflow-hidden bg-slate-100 shrink-0 relative">
                   <img
                     src={art.image}
                     alt={art.title}
                     loading="lazy"
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300"
                   />
                 </div>
 

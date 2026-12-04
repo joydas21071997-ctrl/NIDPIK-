@@ -132,7 +132,7 @@ export interface Article {
   readingTime: string;
   image: string;
   coverImage?: string;
-  content: string[];
+  content: string[] | string;
   tags: string[];
   recommendedProductIds?: string[];
   status?: 'DRAFT' | 'PUBLISHED' | 'SCHEDULED' | 'ARCHIVED' | string;

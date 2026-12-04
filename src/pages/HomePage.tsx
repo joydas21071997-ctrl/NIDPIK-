@@ -115,12 +115,12 @@ export const HomePage: React.FC = () => {
               onClick={() => navigate(`/articles/${art.slug}`)}
               className="nidpik-card rounded-xl sm:rounded-2xl p-3 cursor-pointer group flex flex-col justify-between space-y-3 bg-white border border-slate-200 hover:border-blue-400 transition-all shadow-2xs hover:shadow-md"
             >
-              <div className="aspect-16/10 rounded-lg sm:rounded-xl overflow-hidden bg-slate-100 relative">
+              <div className="aspect-video rounded-lg sm:rounded-xl overflow-hidden bg-slate-100 relative">
                 <img
                   src={sanitizeImageSrc(art.image || art.coverImage, 'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=800&q=80')}
                   alt={art.title}
                   loading="lazy"
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                  className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300"
                 />
               </div>
 

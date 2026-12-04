@@ -25,3 +25,239 @@
   border-color: #cbd5e1;
   box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.06);
 }
+
+/* Rich Editorial Article Formatting (Google Docs Paste + Visual Editor + Live Blog Parity) */
+.nidpik-article-prose {
+  color: #1e293b;
+  font-size: 0.975rem;
+  line-height: 1.78;
+  word-break: break-word;
+}
+
+.nidpik-article-prose h1 {
+  font-size: 1.75rem;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.25;
+  margin-top: 1.75rem;
+  margin-bottom: 0.75rem;
+  letter-spacing: -0.02em;
+}
+
+.nidpik-article-prose h2 {
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.3;
+  margin-top: 1.6rem;
+  margin-bottom: 0.65rem;
+  letter-spacing: -0.015em;
+}
+
+.nidpik-article-prose h3 {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.35;
+  margin-top: 1.35rem;
+  margin-bottom: 0.5rem;
+}
+
+.nidpik-article-prose h4 {
+  font-size: 1rem;
+  font-weight: 700;
+  color: #1e293b;
+  margin-top: 1.15rem;
+  margin-bottom: 0.4rem;
+}
+
+.nidpik-article-prose p {
+  margin-bottom: 1rem;
+}
+
+.nidpik-article-prose strong,
+.nidpik-article-prose b {
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.nidpik-article-prose em,
+.nidpik-article-prose i {
+  font-style: italic;
+}
+
+.nidpik-article-prose u {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.nidpik-article-prose a {
+  color: #2563eb;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.nidpik-article-prose a:hover {
+  color: #1d4ed8;
+}
+
+.nidpik-article-prose ul {
+  list-style-type: disc;
+  padding-left: 1.5rem;
+  margin-bottom: 1.15rem;
+}
+
+.nidpik-article-prose ol {
+  list-style-type: decimal;
+  padding-left: 1.5rem;
+  margin-bottom: 1.15rem;
+}
+
+.nidpik-article-prose li {
+  margin-bottom: 0.4rem;
+  padding-left: 0.25rem;
+}
+
+.nidpik-article-prose blockquote {
+  border-left: 4px solid #3b82f6;
+  background-color: #f8fafc;
+  padding: 0.85rem 1.15rem;
+  border-radius: 0 0.75rem 0.75rem 0;
+  margin: 1.25rem 0;
+  color: #334155;
+  font-style: italic;
+}
+
+.nidpik-article-prose blockquote p:last-child {
+  margin-bottom: 0;
+}
+
+.nidpik-article-prose hr {
+  border: 0;
+  border-top: 1px solid #e2e8f0;
+  margin: 1.75rem 0;
+}
+
+.nidpik-article-prose code {
+  background-color: #f1f5f9;
+  color: #0f172a;
+  padding: 0.15rem 0.4rem;
+  border-radius: 0.375rem;
+  font-size: 0.85em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.nidpik-article-prose .nidpik-callout {
+  background-color: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-left: 4px solid #2563eb;
+  border-radius: 0.875rem;
+  padding: 0.95rem 1.15rem;
+  margin: 1.25rem 0;
+  color: #1e293b;
+}
+
+.nidpik-article-prose .nidpik-callout p:last-child {
+  margin-bottom: 0;
+}
+
+.nidpik-article-prose .nidpik-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin: 1.35rem 0;
+  border-radius: 0.875rem;
+  border: 1px solid #e2e8f0;
+}
+
+.nidpik-article-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  background-color: #ffffff;
+  margin: 1.25rem 0;
+}
+
+.nidpik-article-prose .nidpik-table-wrap table {
+  margin: 0;
+}
+
+.nidpik-article-prose th,
+.nidpik-article-prose td {
+  border: 1px solid #e2e8f0;
+  padding: 0.65rem 0.85rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.nidpik-article-prose th {
+  background-color: #f8fafc;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.nidpik-article-prose table.nidpik-box-table {
+  border-radius: 0.875rem;
+  overflow: hidden;
+  border: 1px solid #cbd5e1;
+}
+
+.nidpik-article-prose table.nidpik-box-table td {
+  background-color: #f8fafc;
+  padding: 1rem 1.15rem;
+  border: 1px solid #cbd5e1;
+}
+
+.nidpik-article-prose table p:last-child {
+  margin-bottom: 0;
+}
+
+.nidpik-article-prose figure,
+.nidpik-article-prose .nidpik-article-figure {
+  margin: 1.5rem 0;
+  border-radius: 1rem;
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+  background-color: #f8fafc;
+}
+
+.nidpik-article-prose img {
+  display: block;
+  max-width: 100%;
+  width: auto;
+  height: auto;
+  max-height: 520px;
+  margin: 1rem auto;
+  border-radius: 0.75rem;
+  object-fit: contain;
+}
+
+.nidpik-article-prose figure img {
+  margin: 0 auto;
+  border-radius: 0;
+}
+
+.nidpik-article-prose figcaption {
+  padding: 0.55rem 1rem;
+  font-size: 0.75rem;
+  color: #64748b;
+  text-align: center;
+  border-top: 1px solid #e2e8f0;
+  background-color: #ffffff;
+}
+
+@media (min-width: 640px) {
+  .nidpik-article-prose {
+    font-size: 1.03rem;
+  }
+  .nidpik-article-prose h1 {
+    font-size: 2rem;
+  }
+  .nidpik-article-prose h2 {
+    font-size: 1.55rem;
+  }
+  .nidpik-article-prose h3 {
+    font-size: 1.225rem;
+  }
+}
+

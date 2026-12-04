@@ -16,7 +16,6 @@ import {
   HelpCircle,
   Check,
   Upload,
-  Image as ImageIcon,
   Cloud,
   CalendarClock,
   Clock
@@ -33,6 +32,12 @@ import {
   getTomorrowDateStr
 } from '../../utils/articleVisibility';
 import { sanitizeImageSrc } from '../../utils/url';
+import { RichArticleEditor } from '../components/RichArticleEditor';
+import { ArticleContentRenderer } from '../../components/ArticleContentRenderer';
+import {
+  analyzeArticleContentSignals,
+  renderArticleToSafeHtml
+} from '../../utils/articleContent';
 
 interface Props {
   articleId?: string;
@@ -103,11 +108,9 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
           title: art.title || '',
           slug: art.slug || '',
           excerpt: art.excerpt || '',
-          content: typeof art.content === 'string'
-            ? art.content
-            : (Array.isArray(art.content)
-              ? art.content.join('\n\n')
-              : (Array.isArray(art.paragraphs) ? art.paragraphs.join('\n\n') : '')),
+          content: renderArticleToSafeHtml(
+            art.content || art.paragraphs || ''
+          ),
           coverImage: art.coverImage || art.image || '',
           category: art.category || 'Guides',
           authorId: art.authorId || art.author?.id || 'rahul-mehta',
@@ -179,25 +182,23 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
     setFormData(prev => ({ ...prev, slug: s }));
   };
 
-  const insertFormatting = (wrapperBefore: string, wrapperAfter: string = '') => {
-    const textarea = document.getElementById('article-body-textarea') as HTMLTextAreaElement;
-    if (!textarea) return;
-    const start = textarea.selectionStart;
-    const end = textarea.selectionEnd;
-    const text = formData.content;
-    const selected = text.substring(start, end);
-    const replacement = wrapperBefore + selected + wrapperAfter;
-    const newContent = text.substring(0, start) + replacement + text.substring(end);
-    setFormData({ ...formData, content: newContent });
-    setTimeout(() => {
-      textarea.focus();
-      textarea.setSelectionRange(start + wrapperBefore.length, end + wrapperBefore.length);
-    }, 50);
-  };
-
   const uploadImageFile = async (file: File): Promise<string> => {
     const uploaded = await uploadMediaWithFallback(file, 'articles', (f) => api.media.upload(f));
     return uploaded.url;
+  };
+
+  const uploadBodyImageFile = async (file: File): Promise<string> => {
+    setError(null);
+    setUploadingBodyImg(true);
+    try {
+      return await uploadImageFile(file);
+    } catch (err: any) {
+      const msg = formatFirestoreErrorForUser(err, 'Image upload failed. Use PNG, JPG, WebP, or GIF (max 10MB).');
+      setError(msg);
+      throw new Error(msg);
+    } finally {
+      setUploadingBodyImg(false);
+    }
   };
 
   const handleCoverImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -218,25 +219,6 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
       setError(formatFirestoreErrorForUser(err, 'Cover image upload failed. Use PNG, JPG, WebP, or GIF (max 10MB).'));
     } finally {
       setUploadingCover(false);
-      e.target.value = '';
-    }
-  };
-
-  const handleBodyImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setError(null);
-    setSuccessMsg(null);
-    setUploadingBodyImg(true);
-    try {
-      const uploadedUrl = await uploadImageFile(file);
-      const altText = file.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ') || 'Article image';
-      insertFormatting(`\n\n![${altText}](${uploadedUrl})\n\n`, '');
-      setSuccessMsg('800×600 article image uploaded and inserted!');
-    } catch (err: any) {
-      setError(formatFirestoreErrorForUser(err, 'Image upload failed. Use PNG, JPG, WebP, or GIF (max 10MB).'));
-    } finally {
-      setUploadingBodyImg(false);
       e.target.value = '';
     }
   };
@@ -275,9 +257,7 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
 
     try {
       const selectedAuthor = authors.find(a => a.id === formData.authorId) || authors[0];
-      const paragraphs = typeof formData.content === 'string'
-        ? formData.content.split('\n\n').filter(Boolean)
-        : formData.content;
+      const normalizedHtmlContent = renderArticleToSafeHtml(formData.content);
 
       const cleanSlug = (formData.slug || formData.title)
         .toLowerCase()
@@ -315,7 +295,7 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
         image: safeCover,
         ogImage: safeOgImage,
         readingTime: formData.readTime,
-        content: paragraphs,
+        content: normalizedHtmlContent,
         recommendedProductIds: formData.relatedProductIds,
         geoTargetQuery: formData.geoTargetQuery.trim().slice(0, 300),
         geoSummary: formData.geoSummary.trim().slice(0, 1500),
@@ -704,7 +684,7 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
                     <img
                       src={sanitizeImageSrc(formData.coverImage, '')}
                       alt="Cover preview"
-                      className="w-16 h-9 rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-100"
+                      className="w-20 h-12 rounded-lg object-contain border border-slate-200 shrink-0 bg-slate-100"
                     />
                   )}
                 </div>
@@ -743,88 +723,12 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
                 </div>
               </div>
 
-              {/* Formatting Toolbar */}
-              <div className="flex items-center flex-wrap gap-1 p-2 bg-slate-100 border border-slate-200 rounded-t-xl text-xs">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mr-1">Formatting:</span>
-                <button
-                  type="button"
-                  onClick={() => insertFormatting('**', '**')}
-                  className="px-2.5 py-1 bg-white hover:bg-blue-50 hover:text-blue-600 border border-slate-200 rounded-md font-bold transition-colors cursor-pointer"
-                  title="Bold"
-                >
-                  B
-                </button>
-                <button
-                  type="button"
-                  onClick={() => insertFormatting('*', '*')}
-                  className="px-2.5 py-1 bg-white hover:bg-blue-50 hover:text-blue-600 border border-slate-200 rounded-md italic transition-colors cursor-pointer"
-                  title="Italic"
-                >
-                  I
-                </button>
-                <button
-                  type="button"
-                  onClick={() => insertFormatting('\n## ', '\n')}
-                  className="px-2.5 py-1 bg-white hover:bg-blue-50 hover:text-blue-600 border border-slate-200 rounded-md font-bold transition-colors cursor-pointer"
-                  title="Heading 2"
-                >
-                  H2
-                </button>
-                <button
-                  type="button"
-                  onClick={() => insertFormatting('\n### ', '\n')}
-                  className="px-2.5 py-1 bg-white hover:bg-blue-50 hover:text-blue-600 border border-slate-200 rounded-md font-bold transition-colors cursor-pointer"
-                  title="Heading 3"
-                >
-                  H3
-                </button>
-                <button
-                  type="button"
-                  onClick={() => insertFormatting('\nPro Tip: ', '\n')}
-                  className="px-2.5 py-1 bg-white hover:bg-blue-50 hover:text-blue-600 border border-slate-200 rounded-md font-semibold text-blue-600 transition-colors cursor-pointer"
-                  title="Pro Tip Callout Box"
-                >
-                  💡 Pro Tip
-                </button>
-                <button
-                  type="button"
-                  onClick={() => insertFormatting('\n> ', '\n')}
-                  className="px-2.5 py-1 bg-white hover:bg-blue-50 hover:text-blue-600 border border-slate-200 rounded-md font-semibold transition-colors cursor-pointer"
-                  title="Block Quote"
-                >
-                  “ Quote
-                </button>
-                <button
-                  type="button"
-                  onClick={() => insertFormatting('[', '](https://...)')}
-                  className="px-2.5 py-1 bg-white hover:bg-blue-50 hover:text-blue-600 border border-slate-200 rounded-md font-semibold transition-colors cursor-pointer"
-                  title="Affiliate / Web Link"
-                >
-                  🔗 Link
-                </button>
-                <label
-                  className="px-2.5 py-1 bg-white hover:bg-blue-50 hover:text-blue-600 border border-slate-200 rounded-md font-semibold transition-colors cursor-pointer flex items-center gap-1"
-                  title="Upload and insert 800×600 image inside article"
-                >
-                  <ImageIcon className="w-3.5 h-3.5 text-blue-600" />
-                  <span>{uploadingBodyImg ? 'Uploading...' : 'Insert Image (800×600)'}</span>
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp,image/gif"
-                    disabled={uploadingBodyImg}
-                    onChange={handleBodyImageUpload}
-                    className="hidden"
-                  />
-                </label>
-              </div>
-
-              <textarea
-                id="article-body-textarea"
-                rows={16}
+              <RichArticleEditor
                 value={formData.content}
-                onChange={(e) => setFormData({ ...formData, content: e.target.value })}
-                placeholder="Write or paste your article content here (supports markdown, bold, headings, images, and Pro Tip callouts)..."
-                className="w-full p-4 bg-slate-50 border-x border-b border-slate-200 rounded-b-2xl text-xs font-mono leading-relaxed focus:bg-white focus:outline-none focus:border-blue-500"
+                onChange={(nextHtml) => setFormData((prev) => ({ ...prev, content: nextHtml }))}
+                onUploadImage={uploadBodyImageFile}
+                uploadingImage={uploadingBodyImg}
+                onPasteNotice={(msg) => setSuccessMsg(msg)}
               />
             </div>
           </div>
@@ -1008,15 +912,16 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
 
         {/* TAB: SEO & RANKING ANALYZER */}
         {activeTab === 'seo' && (() => {
-          const textContent = typeof formData.content === 'string' ? formData.content : '';
-          const wordCount = textContent.trim() ? textContent.trim().split(/\s+/).length : 0;
-          const charCount = textContent.length;
-          const readTimeMinutes = Math.max(1, Math.ceil(wordCount / 200));
+          const {
+            wordCount,
+            charCount,
+            readTimeMinutes,
+            hasHeading: hasH2,
+            hasLink
+          } = analyzeArticleContentSignals(formData.content);
           const titleLen = formData.title.trim().length;
           const excerptLen = formData.excerpt.trim().length;
-          const hasH2 = textContent.includes('##') || textContent.includes('<h3>') || textContent.includes('<h2>');
           const hasImage = Boolean(formData.coverImage);
-          const hasLink = textContent.includes('[') && textContent.includes(']') && textContent.includes('http');
           const hasSlug = Boolean(formData.slug);
 
           let seoScore = 0;
@@ -1040,9 +945,9 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
               weight: 25
             },
             {
-              label: 'Use of Subheadings (H2 / H3 tags)',
+              label: 'Use of Subheadings (H1 / H2 / H3 tags)',
               pass: hasH2,
-              detail: hasH2 ? 'Found subheadings' : 'Missing ## headings',
+              detail: hasH2 ? 'Found subheadings' : 'Add H2 / H3 headings',
               weight: 15
             },
             {
@@ -1420,12 +1325,16 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
               </div>
             )}
             {formData.coverImage && (
-              <div className="w-full h-64 rounded-2xl overflow-hidden bg-slate-100">
-                <img src={formData.coverImage} alt="Cover" className="w-full h-full object-cover" />
+              <div className="w-full rounded-2xl overflow-hidden bg-slate-100 border border-slate-200 flex items-center justify-center">
+                <img
+                  src={sanitizeImageSrc(formData.coverImage, '')}
+                  alt="Cover"
+                  className="w-full h-auto max-h-[560px] object-contain mx-auto"
+                />
               </div>
             )}
-            <div className="prose text-xs text-slate-700 whitespace-pre-line leading-relaxed font-sans border-t border-slate-100 pt-6">
-              {formData.content || 'Article content will appear here...'}
+            <div className="border-t border-slate-100 pt-6">
+              <ArticleContentRenderer content={formData.content} />
             </div>
           </div>
         )}

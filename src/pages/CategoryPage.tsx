@@ -251,12 +251,12 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({ slug }) => {
                 className="nidpik-card rounded-xl sm:rounded-2xl p-2.5 sm:p-4 cursor-pointer group flex flex-row sm:flex-col gap-2.5 sm:gap-3.5 items-center sm:items-stretch justify-between transition-all hover:shadow-md border border-slate-200 hover:border-blue-400 bg-white"
               >
                 {/* Thumbnail */}
-                <div className="w-20 h-20 min-w-[5rem] xs:w-24 xs:h-24 xs:min-w-[6rem] sm:w-full sm:aspect-16/10 rounded-lg sm:rounded-xl overflow-hidden bg-slate-100 shrink-0 relative">
+                <div className="w-20 h-20 min-w-[5rem] xs:w-24 xs:h-24 xs:min-w-[6rem] sm:w-full sm:aspect-video rounded-lg sm:rounded-xl overflow-hidden bg-slate-100 shrink-0 relative">
                   <img
                     src={art.image}
                     alt={art.title}
                     loading="lazy"
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300"
                   />
                 </div>
 
