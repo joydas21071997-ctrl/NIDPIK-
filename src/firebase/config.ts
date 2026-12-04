@@ -9,8 +9,16 @@ export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId); /* CRIT
 export const auth = getAuth(app);
 export const storage = getStorage(app, firebaseConfig.storageBucket);
 
-// Validate connection on initial app boot per Firebase Skill requirement
+const isCrawlerAgent =
+  typeof navigator !== 'undefined' &&
+  /googlebot|bingbot|slurp|duckduckbot|baiduspider|yandexbot|oai-searchbot|gptbot|perplexitybot|claudebot|applebot/i.test(
+    navigator.userAgent
+  );
+
+// Validate connection on admin boot without opening idle WebChannel streams for crawlers or public readers
 async function testConnection() {
+  if (isCrawlerAgent) return;
+  if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/admin')) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {

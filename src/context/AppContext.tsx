@@ -160,6 +160,24 @@ interface AppContextType {
 
 const AppContext = createContext<AppContextType | null>(null);
 
+const isCrawlerUserAgent = (): boolean =>
+  typeof navigator !== 'undefined' &&
+  /googlebot|bingbot|slurp|duckduckbot|baiduspider|yandexbot|oai-searchbot|gptbot|perplexitybot|claudebot|applebot/i.test(
+    navigator.userAgent
+  );
+
+const ADMIN_SESSION_HINT_KEY = 'nidpik_admin_hint';
+
+const hasAdminSessionHint = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  if (window.location.pathname.startsWith('/admin')) return true;
+  try {
+    return localStorage.getItem(ADMIN_SESSION_HINT_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [currentPath, setCurrentPath] = useState<string>(() => {
     return window.location.pathname || '/';
@@ -301,9 +319,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       // Synchronize with Cloud Firestore live collections
-      try {
-        // 1. Live Firestore Products
-        const prodSnap = await getDocs(collection(db, 'products'));
+      // When a search crawler already received fresh live articles from /api/public/bootstrap,
+      // skip client-side Firestore SDK polling so Googlebot avoids hanging WebChannel Listen/channel streams.
+      const skipBotFirestoreSync = isCrawlerUserAgent() && Boolean(data && Array.isArray(data.articles));
+      if (!skipBotFirestoreSync) {
+        try {
+          // 1. Live Firestore Products
+          const prodSnap = await getDocs(collection(db, 'products'));
         if (!prodSnap.empty) {
           const cloudProds: Product[] = [];
           prodSnap.forEach((d) => {
@@ -410,8 +432,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             return Array.from(map.values());
           });
         }
-      } catch (fErr) {
-        console.warn('[NIDPIK] Firestore real-time sync note:', fErr);
+        } catch (fErr) {
+          console.warn('[NIDPIK] Firestore real-time sync note:', fErr);
+        }
       }
     } catch (err) {
       console.warn('[NIDPIK] Backend bootstrap loaded fallback:', err);
@@ -424,7 +447,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     refreshPublicData();
   }, [refreshPublicData]);
 
-  // Restore active Admin Session on Mount (HttpOnly Express cookie or Firebase Auth SDK)
+  // Restore active Admin Session on Mount (only on /admin* or when an admin session hint exists; skips public guests & crawlers)
   useEffect(() => {
     let cancelled = false;
 
@@ -433,7 +456,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setApiAuthToken(null);
       setAdminToken(null);
       setAdminUser(null);
+      try {
+        localStorage.removeItem(ADMIN_SESSION_HINT_KEY);
+      } catch {}
     };
+
+    if (isCrawlerUserAgent() || !hasAdminSessionHint()) {
+      setApiAuthToken(null);
+      setAdminToken(null);
+      setAdminUser(null);
+      setIsAuthChecking(false);
+      return;
+    }
 
     const restoreSession = async () => {
       try {
@@ -450,6 +484,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setIsLoadingData(true);
           setAdminToken('cookie-session');
           setAdminUser(safeUser);
+          try {
+            localStorage.setItem(ADMIN_SESSION_HINT_KEY, '1');
+          } catch {}
           return;
         }
       } catch (err) {
@@ -464,6 +501,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               setIsLoadingData(true);
               setAdminToken(fbToken);
               setAdminUser(profile);
+              try {
+                localStorage.setItem(ADMIN_SESSION_HINT_KEY, '1');
+              } catch {}
               return;
             }
           } catch {}
@@ -481,6 +521,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setIsLoadingData(true);
           setAdminToken(fbToken);
           setAdminUser(profile);
+          try {
+            localStorage.setItem(ADMIN_SESSION_HINT_KEY, '1');
+          } catch {}
         } else {
           clearSession();
         }
@@ -657,6 +700,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setApiAuthToken(token);
     setAdminToken(token);
     setAdminUser(safeUser);
+    try {
+      localStorage.setItem(ADMIN_SESSION_HINT_KEY, '1');
+    } catch {}
   };
 
   const loginAdmin = async (credentials: { email: string; password: string }) => {
@@ -709,6 +755,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setApiAuthToken(null);
     setAdminToken(null);
     setAdminUser(null);
+    try {
+      localStorage.removeItem(ADMIN_SESSION_HINT_KEY);
+    } catch {}
     navigate('/admin/login');
   };
 

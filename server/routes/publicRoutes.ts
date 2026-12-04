@@ -427,6 +427,7 @@ Allow: /
 Allow: /llms.txt
 Allow: /llms-full.txt
 Allow: /ai-feed.json
+Allow: /api/public/
 Disallow: /admin
 Disallow: /admin/
 Disallow: /api/
