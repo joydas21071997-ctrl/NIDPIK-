@@ -3,15 +3,18 @@ import { AdminLayout } from '../AdminLayout';
 import { useApp } from '../../context/AppContext';
 import { api } from '../../services/api';
 import {
+  saveCategoryToFirestore,
+  deleteCategoryFromFirestore,
+  formatFirestoreErrorForUser
+} from '../../services/firebaseSync';
+import {
   Layers,
   Plus,
   Edit,
   Trash2,
   ExternalLink,
-  Save,
   X,
   Star,
-  Sparkles,
   CheckCircle,
   AlertCircle
 } from 'lucide-react';
@@ -24,6 +27,7 @@ export const AdminCategoriesPage: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<any | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
   // Form State
   const [form, setForm] = useState({
@@ -107,33 +111,56 @@ export const AdminCategoriesPage: React.FC = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError(null);
+    const cleanSlug = (form.slug || form.name)
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9\s-]/g, '')
+      .replace(/\s+/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-+|-+$/g, '') || `cat-${Date.now()}`;
+    const targetId = editingCategory?.id || cleanSlug;
+
     try {
+      await saveCategoryToFirestore({
+        ...form,
+        id: targetId,
+        slug: cleanSlug,
+        status: 'PUBLISHED'
+      } as any);
+
       if (editingCategory) {
-        await api.categories.update(editingCategory.id || editingCategory.slug, form);
-        setToastMsg('Category updated successfully');
+        await api.categories.update(targetId, form).catch(() => null);
+        setToastMsg('Category updated in Cloud Firestore!');
       } else {
-        await api.categories.create(form);
-        setToastMsg('Category created successfully');
+        await api.categories.create({ ...form, id: targetId, slug: cleanSlug }).catch(() => null);
+        setToastMsg('Category created in Cloud Firestore!');
       }
       setModalOpen(false);
-      await loadCategories();
       await refreshPublicData();
+      setCategories((prev) => {
+        const exists = prev.some((c) => c.id === targetId);
+        const updated = { ...form, id: targetId, slug: cleanSlug };
+        return exists ? prev.map((c) => (c.id === targetId ? updated : c)) : [updated, ...prev];
+      });
     } catch (err: any) {
-      alert(`Error saving category: ${err.message}`);
+      setError(formatFirestoreErrorForUser(err, 'Failed to save category'));
     }
   };
 
   const handleDelete = async (cat: any) => {
-    if (!window.confirm(`Delete category "${cat.name}"? Products inside may become uncategorized.`)) {
-      return;
-    }
+    const targetId = cat.id || cat.slug;
+    setError(null);
     try {
-      await api.categories.delete(cat.id || cat.slug);
-      setToastMsg('Category deleted');
-      await loadCategories();
+      await deleteCategoryFromFirestore(targetId);
+      await api.categories.delete(targetId).catch(() => null);
+      setPendingDeleteId(null);
+      setToastMsg('Category deleted from Cloud Firestore');
+      setCategories((prev) => prev.filter((c) => (c.id || c.slug) !== targetId));
       await refreshPublicData();
     } catch (err: any) {
-      alert(`Error deleting: ${err.message}`);
+      setError(formatFirestoreErrorForUser(err, 'Failed to delete category'));
+      setPendingDeleteId(null);
     }
   };
 
@@ -231,13 +258,24 @@ export const AdminCategoriesPage: React.FC = () => {
                     >
                       <Edit className="w-3.5 h-3.5" />
                     </button>
-                    <button
-                      onClick={() => handleDelete(cat)}
-                      className="p-1.5 hover:bg-rose-50 text-slate-400 hover:text-rose-600 rounded-lg transition-colors"
-                      title="Delete Category"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    {pendingDeleteId === (cat.id || cat.slug) ? (
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(cat)}
+                        className="px-2 py-1 bg-rose-600 text-white text-[10px] font-bold rounded-lg cursor-pointer"
+                      >
+                        Confirm
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setPendingDeleteId(cat.id || cat.slug)}
+                        className="p-1.5 hover:bg-rose-50 text-slate-400 hover:text-rose-600 rounded-lg transition-colors cursor-pointer"
+                        title="Delete Category"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

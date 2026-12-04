@@ -226,7 +226,7 @@ export const ArticlesPage: React.FC = () => {
               {/* Thumbnail */}
               <div className="w-20 h-20 min-w-[5rem] xs:w-24 xs:h-24 xs:min-w-[6rem] sm:w-full sm:aspect-16/10 rounded-lg sm:rounded-xl overflow-hidden bg-slate-100 shrink-0 relative">
                 <img
-                  src={art.image}
+                  src={sanitizeImageSrc(art.image || art.coverImage, 'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=800&q=80')}
                   alt={art.title}
                   loading="lazy"
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"

@@ -1,5 +1,61 @@
 import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
 import { Request, Response, NextFunction } from 'express';
+import { initializeApp as initializeAdminApp, getApps as getAdminApps, getApp as getAdminApp } from 'firebase-admin/app';
+import { getAuth as getAdminAuth } from 'firebase-admin/auth';
+
+function getFirebaseProjectId(): string | undefined {
+  if (process.env.FIREBASE_PROJECT_ID) return process.env.FIREBASE_PROJECT_ID;
+  try {
+    const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+    if (fs.existsSync(cfgPath)) {
+      const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+      if (typeof cfg?.projectId === 'string' && cfg.projectId) {
+        return cfg.projectId;
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return undefined;
+}
+
+function getAllowedAdminEmails(): Set<string> {
+  const emails = new Set<string>(['joydas.21071997@gmail.com']);
+  if (process.env.ADMIN_EMAIL) {
+    emails.add(process.env.ADMIN_EMAIL.trim().toLowerCase());
+  }
+  return emails;
+}
+
+async function verifyFirebaseBearerToken(token: string): Promise<AuthUser | null> {
+  // Firebase ID tokens are standard 3-segment JWTs; Express HMAC tokens are 2 segments.
+  if (!token || token.split('.').length !== 3) return null;
+  try {
+    const projectId = getFirebaseProjectId();
+    const adminApp = getAdminApps().length > 0
+      ? getAdminApp()
+      : initializeAdminApp(projectId ? { projectId } : undefined);
+    const decoded = await getAdminAuth(adminApp).verifyIdToken(token);
+    const email = (decoded.email || '').trim().toLowerCase();
+    if (!email || decoded.email_verified !== true) {
+      return null;
+    }
+    if (!getAllowedAdminEmails().has(email)) {
+      return null;
+    }
+    return {
+      id: decoded.uid,
+      email,
+      name: typeof decoded.name === 'string' && decoded.name ? decoded.name : 'NIDPIK Site Administrator',
+      role: 'OWNER',
+      status: 'active'
+    };
+  } catch {
+    return null;
+  }
+}
 
 export interface AuthUser {
   id: string;
@@ -164,7 +220,17 @@ export async function authenticate(req: AuthenticatedRequest, res: Response, nex
     return;
   }
 
-  // Enforce session cutoff after password changes
+  // 1) Support Firebase ID Tokens (Google Sign-In) cleanly
+  if (token.split('.').length === 3) {
+    const firebaseUser = await verifyFirebaseBearerToken(token);
+    if (firebaseUser) {
+      req.user = firebaseUser;
+      next();
+      return;
+    }
+  }
+
+  // 2) Support Express HMAC session tokens & cutoff after password changes
   try {
     const parts = token.split('.');
     if (parts.length === 2) {

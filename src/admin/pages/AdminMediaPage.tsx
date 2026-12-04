@@ -1,7 +1,12 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { AdminLayout } from '../AdminLayout';
 import { api } from '../../services/api';
-import { uploadMediaToCloud, listCloudMedia, deleteCloudMedia } from '../../services/firebaseSync';
+import {
+  uploadMediaWithFallback,
+  listCloudMedia,
+  deleteCloudMedia,
+  formatFirestoreErrorForUser
+} from '../../services/firebaseSync';
 import { sanitizeImageSrc, sanitizeExternalUrl } from '../../utils/url';
 import { useApp } from '../../context/AppContext';
 import {
@@ -12,7 +17,10 @@ import {
   Search,
   ExternalLink,
   AlertCircle,
-  CheckCircle
+  CheckCircle,
+  Shield,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 
 interface MediaAsset {
@@ -23,9 +31,60 @@ interface MediaAsset {
   mimeType?: string;
   size?: number;
   sizeBytes?: number;
+  width?: number;
+  height?: number;
+  storagePath?: string;
   createdAt?: string;
   source?: 'server' | 'cloud';
 }
+
+const STORAGE_RULES_SNIPPET = `rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email == 'joydas.21071997@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isValidRasterImage() {
+      return request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/(png|jpeg|jpg|webp|gif)');
+    }
+
+    match /uploads/{allPaths=**} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidRasterImage();
+      allow delete: if isAdmin();
+    }
+    match /articles/{allPaths=**} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidRasterImage();
+      allow delete: if isAdmin();
+    }
+    match /products/{allPaths=**} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidRasterImage();
+      allow delete: if isAdmin();
+    }
+    match /categories/{allPaths=**} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidRasterImage();
+      allow delete: if isAdmin();
+    }
+    match /logos/{allPaths=**} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidRasterImage();
+      allow delete: if isAdmin();
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}`;
 
 export const AdminMediaPage: React.FC = () => {
   const { isFirebaseCloudConnected, connectFirebaseCloud } = useApp();
@@ -34,6 +93,8 @@ export const AdminMediaPage: React.FC = () => {
   const [uploading, setUploading] = useState(false);
   const [search, setSearch] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copiedRules, setCopiedRules] = useState(false);
+  const [showStorageGuide, setShowStorageGuide] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'error' | 'success'; message: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -85,26 +146,31 @@ export const AdminMediaPage: React.FC = () => {
     setFeedback(null);
     try {
       setUploading(true);
-      let uploadedCount = 0;
+      const newlyUploaded: MediaAsset[] = [];
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
-        try {
-          await api.media.upload(file);
-          uploadedCount++;
-        } catch {
-          await uploadMediaToCloud(file);
-          uploadedCount++;
-        }
+        const uploaded = await uploadMediaWithFallback(file, 'uploads', (f) => api.media.upload(f));
+        newlyUploaded.push({
+          ...uploaded,
+          size: uploaded.sizeBytes
+        });
       }
-      setFeedback({
-        type: 'success',
-        message: `${uploadedCount} image${uploadedCount > 1 ? 's' : ''} uploaded! Click "Copy URL" to paste into any article cover or body.`
-      });
+
+      if (newlyUploaded.length > 0) {
+        setMediaList((prev) => {
+          const existingIds = new Set(newlyUploaded.map((n) => n.id));
+          return [...newlyUploaded, ...prev.filter((item) => !existingIds.has(item.id))];
+        });
+        setFeedback({
+          type: 'success',
+          message: `${newlyUploaded.length} image${newlyUploaded.length > 1 ? 's' : ''} uploaded! Click "Copy URL" to paste into any article cover or body.`
+        });
+      }
       await loadMedia();
     } catch (err: any) {
       setFeedback({
         type: 'error',
-        message: err?.message || 'Upload failed. Please use PNG, JPG, WebP, or GIF up to 5MB.'
+        message: formatFirestoreErrorForUser(err, 'Upload failed. Please use PNG, JPG, WebP, or GIF up to 5MB.')
       });
     } finally {
       setUploading(false);
@@ -123,7 +189,7 @@ export const AdminMediaPage: React.FC = () => {
     setFeedback(null);
     try {
       if (item.source === 'cloud') {
-        await deleteCloudMedia(item.id);
+        await deleteCloudMedia(item.id, item.storagePath);
       } else {
         await api.media.delete(item.id);
       }
@@ -131,7 +197,10 @@ export const AdminMediaPage: React.FC = () => {
       setPendingDeleteId(null);
       setFeedback({ type: 'success', message: 'Image removed.' });
     } catch (err: any) {
-      setFeedback({ type: 'error', message: err?.message || 'Delete failed.' });
+      setFeedback({
+        type: 'error',
+        message: formatFirestoreErrorForUser(err, 'Delete failed.')
+      });
       setPendingDeleteId(null);
     }
   };
@@ -139,7 +208,7 @@ export const AdminMediaPage: React.FC = () => {
   return (
     <AdminLayout
       title="Media Asset Library"
-      subtitle="Upload images (PNG, JPG, WebP, GIF) and copy their URLs for blog covers or in-article visuals"
+      subtitle="Upload 1920×1080 thumbnails & 800×600 article images (PNG, JPG, WebP, GIF up to 10MB)"
       actions={
         <div className="flex items-center gap-2">
           <input
@@ -162,21 +231,62 @@ export const AdminMediaPage: React.FC = () => {
         </div>
       }
     >
-      <div className="space-y-6">
+      <div className="space-y-5">
         {!isFirebaseCloudConnected && (
           <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-2xl text-amber-900 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <span>
-              <strong>Tip:</strong> Server uploads save to this workspace automatically. Connect Google (Firebase Cloud) to sync cloud media metadata across deployments as well.
+              <strong>Firebase Cloud কানেক্ট:</strong> Google দিয়ে Firebase Cloud কানেক্ট করলে ফায়ারবেস Storage ও Firestore-এ সরাসরি ছবি সেভ হবে।
             </span>
             <button
               type="button"
               onClick={() => connectFirebaseCloud().catch(() => {})}
               className="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold rounded-xl shrink-0 cursor-pointer"
             >
-              Connect Firebase Cloud
+              Connect Firebase Cloud (Google)
             </button>
           </div>
         )}
+
+        {/* COLLAPSIBLE FIREBASE STORAGE RULES GUIDE */}
+        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setShowStorageGuide((prev) => !prev)}
+            className="w-full px-4 py-3 flex items-center justify-between text-xs font-bold text-slate-800 hover:bg-slate-50 cursor-pointer"
+          >
+            <span className="flex items-center gap-2">
+              <Shield className="w-4 h-4 text-blue-600" />
+              <span>Firebase Storage Folder (`uploads/`) Rules Setup Guide</span>
+            </span>
+            {showStorageGuide ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+          </button>
+          {showStorageGuide && (
+            <div className="px-4 pb-4 pt-1 border-t border-slate-100 space-y-3 text-xs text-slate-600">
+              <p>
+                আপনি যদি ছবিগুলো সরাসরি আপনার Firebase Console-এর <code className="font-mono text-slate-800 bg-slate-100 px-1 rounded">Storage &gt; Files &gt; uploads/</code> ফোল্ডারে রাখতে চান, তাহলে Firebase Console-এ গিয়ে <strong>Build → Storage → Rules</strong> ট্যাবে নিচের রুলটি পেস্ট করে <strong>Publish</strong> করুন:
+              </p>
+              <div className="relative">
+                <pre className="p-3 bg-slate-900 text-slate-100 rounded-xl text-[11px] font-mono overflow-x-auto leading-relaxed">
+                  {STORAGE_RULES_SNIPPET}
+                </pre>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard.writeText(STORAGE_RULES_SNIPPET);
+                    setCopiedRules(true);
+                    setTimeout(() => setCopiedRules(false), 2000);
+                  }}
+                  className="absolute top-2 right-2 px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-[10px] font-bold cursor-pointer"
+                >
+                  {copiedRules ? 'Copied Rules!' : 'Copy Rules'}
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-500">
+                নোট: Publish করার পর আর আলাদা কোনো কানেকশন কোড যোগ করতে হবে না—এই অ্যাপের <code className="font-mono">firebase-applet-config.json</code>-এ আপনার Storage Bucket (<code className="font-mono">gen-lang-client-0205908126.firebasestorage.app</code>) আগে থেকেই কানেক্টেড আছে। পাশাপাশি এই পেজ থেকে আপলোড করলে সার্ভারের <code className="font-mono">public/uploads/</code> ফোল্ডারেও সরাসরি সেভ হয়।
+              </p>
+            </div>
+          )}
+        </div>
 
         {feedback && (
           <div
@@ -259,7 +369,7 @@ export const AdminMediaPage: React.FC = () => {
                       {m.filename}
                     </span>
                     <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono">
-                      <span>{m.source === 'cloud' ? 'Cloud' : 'Server'}</span>
+                      <span>{m.width && m.height ? `${m.width}×${m.height}` : (m.source === 'cloud' ? 'Cloud' : 'Server')}</span>
                       <span>{sizeKb} KB</span>
                     </div>
 

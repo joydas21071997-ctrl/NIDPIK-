@@ -72,7 +72,7 @@
     },
     "Media": {
       "title": "Media",
-      "description": "Uploaded image asset metadata",
+      "description": "Uploaded image asset metadata (1920x1080 covers, 800x600 article images, product photos)",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128 },
@@ -81,6 +81,9 @@
         "originalName": { "type": "string", "maxLength": 255 },
         "mimeType": { "type": "string", "maxLength": 64 },
         "sizeBytes": { "type": "number" },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "storagePath": { "type": "string", "maxLength": 500 },
         "createdAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["id", "url", "filename", "mimeType", "sizeBytes", "createdAt"]

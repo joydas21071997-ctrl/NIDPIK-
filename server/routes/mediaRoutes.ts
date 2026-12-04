@@ -6,7 +6,7 @@ import { authenticate, AuthenticatedRequest, requireRole, logAudit } from '../au
 
 export const mediaRouter = Router();
 
-const MAX_MEDIA_BYTES = 5 * 1024 * 1024; // 5MB
+const MAX_MEDIA_BYTES = 10 * 1024 * 1024; // 10MB (supports 1920x1080 & 800x600 assets)
 const ALLOWED_RASTER_MIME: Record<string, string> = {
   'image/png': '.png',
   'image/jpeg': '.jpg',

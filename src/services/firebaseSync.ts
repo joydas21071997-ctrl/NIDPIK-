@@ -1,11 +1,11 @@
 import { db, storage, auth } from '../firebase/config';
-import { collection, doc, setDoc, getDocs, deleteDoc } from 'firebase/firestore';
+import { collection, doc, setDoc, getDocs, getDoc, deleteDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { products as initialProducts } from '../data/products';
 import { articles as initialArticles } from '../data/articles';
 import { categories as initialCategories } from '../data/categories';
 import { buyingGuides as initialGuides } from '../data/buyingGuides';
-import { Product, Article } from '../types';
+import { Product, Article, Category } from '../types';
 
 export enum OperationType {
   CREATE = 'create',
@@ -100,8 +100,28 @@ const ALLOWED_UPLOAD_TYPES = new Set([
   'image/webp',
   'image/gif',
 ]);
-const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const MAX_DATA_URL_CHARS = 850_000;
+
+async function getImageDimensions(file: File): Promise<{ width?: number; height?: number }> {
+  return new Promise((resolve) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const dims = {
+        width: img.naturalWidth > 0 ? img.naturalWidth : undefined,
+        height: img.naturalHeight > 0 ? img.naturalHeight : undefined
+      };
+      URL.revokeObjectURL(objectUrl);
+      resolve(dims);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve({});
+    };
+    img.src = objectUrl;
+  });
+}
 
 async function fileToCompactDataUrl(file: File): Promise<string> {
   const rawDataUrl = await new Promise<string>((resolve, reject) => {
@@ -115,13 +135,13 @@ async function fileToCompactDataUrl(file: File): Promise<string> {
     return rawDataUrl;
   }
 
-  // Compress/resize larger raster images via canvas so they fit cleanly within Firestore 1 MiB limits
+  // Compress/resize larger raster images via canvas while preserving up to 1920px width for 1920x1080 thumbnails
   return new Promise<string>((resolve) => {
     const img = new Image();
     img.onload = () => {
-      const maxDim = 1280;
-      let width = img.naturalWidth || 1200;
-      let height = img.naturalHeight || 800;
+      const maxDim = 1920;
+      let width = img.naturalWidth || 1920;
+      let height = img.naturalHeight || 1080;
       if (width > maxDim || height > maxDim) {
         const scale = Math.min(maxDim / width, maxDim / height);
         width = Math.max(1, Math.round(width * scale));
@@ -138,7 +158,7 @@ async function fileToCompactDataUrl(file: File): Promise<string> {
       }
       ctx.drawImage(img, 0, 0, width, height);
 
-      let quality = 0.82;
+      let quality = 0.84;
       let result = canvas.toDataURL('image/webp', quality);
       if (!result.startsWith('data:image/webp')) {
         result = canvas.toDataURL('image/jpeg', quality);
@@ -161,35 +181,65 @@ export interface MediaRecord {
   originalName: string;
   mimeType: string;
   sizeBytes: number;
+  width?: number;
+  height?: number;
+  storagePath?: string;
   createdAt: string;
+}
+
+const EXT_TO_UPLOAD_MIME: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  gif: 'image/gif'
+};
+
+function resolveImageMimeType(file: File): string {
+  const direct = (file.type || '').toLowerCase();
+  if (ALLOWED_UPLOAD_TYPES.has(direct)) return direct;
+  const ext = file.name.split('.').pop()?.toLowerCase() || '';
+  return EXT_TO_UPLOAD_MIME[ext] || direct;
 }
 
 /**
  * Uploads a local image file to Firebase Storage (with compact Data URL fallback)
  * and saves validated metadata in Cloud Firestore `media`.
  */
-export async function uploadMediaToCloud(file: File): Promise<MediaRecord> {
-  if (!ALLOWED_UPLOAD_TYPES.has(file.type.toLowerCase())) {
+export async function uploadMediaToCloud(
+  file: File,
+  folder: 'uploads' | 'articles' | 'products' | 'categories' | 'logos' = 'uploads'
+): Promise<MediaRecord> {
+  const mimeType = resolveImageMimeType(file);
+  if (!ALLOWED_UPLOAD_TYPES.has(mimeType)) {
     throw new Error('Only PNG, JPG, WebP, or GIF image files are allowed.');
   }
-  if (file.size > MAX_UPLOAD_BYTES) {
-    throw new Error('Image size must be 5MB or smaller.');
+  if (file.size <= 0 || file.size > MAX_UPLOAD_BYTES) {
+    throw new Error('Image size must be between 1 byte and 10MB.');
   }
 
-  const cleanName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_').toLowerCase();
+  if (!auth.currentUser) {
+    throw new Error('Firebase Cloud কানেক্ট করা নেই। অনুগ্রহ করে প্রথমে "Connect Firebase Cloud (Google)" দিয়ে সাইন ইন করুন।');
+  }
+
+  const cleanName = (file.name.replace(/[^a-zA-Z0-9.-]/g, '_').toLowerCase() || 'image.png').slice(-200);
   const timestamp = Date.now();
   const mediaId = `media_${timestamp}_${Math.random().toString(36).slice(2, 7)}`;
+  const storageObjectPath = `${folder}/${timestamp}_${cleanName}`;
+  const dimensions = await getImageDimensions(file);
   let downloadUrl = '';
+  let uploadedToStorage = false;
 
-  // 1. Try Firebase Cloud Storage
+  // 1. Try Firebase Cloud Storage (`uploads/` / `articles/` folder)
   try {
-    const storageRef = ref(storage, `uploads/${timestamp}_${cleanName}`);
+    const storageRef = ref(storage, storageObjectPath);
     const uploadResult = await uploadBytes(storageRef, file, {
-      contentType: file.type,
+      contentType: mimeType,
     });
     downloadUrl = await getDownloadURL(uploadResult.ref);
+    uploadedToStorage = true;
   } catch (storageError: any) {
-    console.warn('[Firebase Storage] Direct storage upload fallback:', storageError?.message);
+    console.warn('[Firebase Storage] Fallback to Firestore Cloud media record:', storageError?.code || storageError?.message);
     downloadUrl = await fileToCompactDataUrl(file);
   }
 
@@ -198,21 +248,125 @@ export async function uploadMediaToCloud(file: File): Promise<MediaRecord> {
     url: downloadUrl,
     filename: cleanName,
     originalName: file.name.slice(0, 255),
-    mimeType: file.type.toLowerCase(),
+    mimeType,
     sizeBytes: file.size,
+    ...(dimensions.width && dimensions.width <= 10000 ? { width: dimensions.width } : {}),
+    ...(dimensions.height && dimensions.height <= 10000 ? { height: dimensions.height } : {}),
+    ...(uploadedToStorage ? { storagePath: storageObjectPath } : {}),
     createdAt: new Date().toISOString(),
   };
 
-  // 2. Persist media metadata record to Cloud Firestore if authenticated
-  if (auth.currentUser) {
-    try {
-      await setDoc(doc(db, 'media', mediaId), mediaRecord);
-    } catch (firestoreError) {
-      console.warn('[Firestore] Media metadata sync note:', firestoreError);
-    }
+  // 2. Persist media metadata record to Cloud Firestore
+  try {
+    await setDoc(doc(db, 'media', mediaId), mediaRecord);
+  } catch (firestoreError) {
+    handleFirestoreError(firestoreError, OperationType.WRITE, `media/${mediaId}`);
   }
 
   return mediaRecord;
+}
+
+/**
+ * Prioritizes Firebase Cloud Storage (`uploads/` or `articles/` folder) when Firebase Auth is active,
+ * falling back cleanly to Express server `/api/media` or compact Firestore Data URL when needed.
+ */
+export async function uploadMediaWithFallback(
+  file: File,
+  folder: 'uploads' | 'articles' | 'products' | 'categories' | 'logos' = 'uploads',
+  serverUploadFn?: (file: File) => Promise<any>
+): Promise<MediaRecord & { source: 'cloud' | 'server' }> {
+  const mimeType = resolveImageMimeType(file);
+  if (!ALLOWED_UPLOAD_TYPES.has(mimeType)) {
+    throw new Error('Only PNG, JPG, WebP, or GIF image files are allowed.');
+  }
+  if (file.size <= 0 || file.size > MAX_UPLOAD_BYTES) {
+    throw new Error('Image size must be between 1 byte and 10MB.');
+  }
+
+  const cleanName = (file.name.replace(/[^a-zA-Z0-9.-]/g, '_').toLowerCase() || 'image.png').slice(-200);
+  const timestamp = Date.now();
+  const mediaId = `media_${timestamp}_${Math.random().toString(36).slice(2, 7)}`;
+  const storageObjectPath = `${folder}/${timestamp}_${cleanName}`;
+  const dimensions = await getImageDimensions(file);
+
+  // 1) Try Firebase Cloud Storage directly if Firebase Auth is connected
+  if (auth.currentUser) {
+    try {
+      const storageRef = ref(storage, storageObjectPath);
+      const uploadResult = await uploadBytes(storageRef, file, {
+        contentType: mimeType,
+      });
+      const downloadUrl = await getDownloadURL(uploadResult.ref);
+      const mediaRecord: MediaRecord = {
+        id: mediaId,
+        url: downloadUrl,
+        filename: cleanName,
+        originalName: file.name.slice(0, 255),
+        mimeType,
+        sizeBytes: file.size,
+        ...(dimensions.width && dimensions.width <= 10000 ? { width: dimensions.width } : {}),
+        ...(dimensions.height && dimensions.height <= 10000 ? { height: dimensions.height } : {}),
+        storagePath: storageObjectPath,
+        createdAt: new Date().toISOString(),
+      };
+      try {
+        await setDoc(doc(db, 'media', mediaId), mediaRecord);
+      } catch (firestoreError) {
+        handleFirestoreError(firestoreError, OperationType.WRITE, `media/${mediaId}`);
+      }
+      return { ...mediaRecord, source: 'cloud' };
+    } catch (storageErr: any) {
+      console.warn('[Firebase Storage] Upload fallback triggered:', storageErr?.code || storageErr?.message);
+    }
+  }
+
+  // 2) Try Express local/disk media endpoint if available
+  if (serverUploadFn) {
+    try {
+      const serverRes = await serverUploadFn(file);
+      if (serverRes && typeof serverRes.url === 'string' && serverRes.url) {
+        return {
+          id: String(serverRes.id || mediaId),
+          url: serverRes.url,
+          filename: String(serverRes.filename || cleanName),
+          originalName: String(serverRes.originalName || file.name).slice(0, 255),
+          mimeType: String(serverRes.mimeType || mimeType),
+          sizeBytes: Number(serverRes.sizeBytes || serverRes.size || file.size),
+          ...(dimensions.width && dimensions.width <= 10000 ? { width: dimensions.width } : {}),
+          ...(dimensions.height && dimensions.height <= 10000 ? { height: dimensions.height } : {}),
+          createdAt: String(serverRes.createdAt || new Date().toISOString()),
+          source: 'server'
+        };
+      }
+    } catch {
+      // Proceed to compact cloud fallback
+    }
+  }
+
+  // 3) Final fallback: compact Data URL stored in Cloud Firestore (requires Firebase Auth)
+  if (!auth.currentUser) {
+    throw new Error('Firebase Cloud কানেক্ট করা নেই। অনুগ্রহ করে প্রথমে "Connect Firebase Cloud (Google)" দিয়ে সাইন ইন করুন।');
+  }
+
+  const compactDataUrl = await fileToCompactDataUrl(file);
+  const fallbackRecord: MediaRecord = {
+    id: mediaId,
+    url: compactDataUrl,
+    filename: cleanName,
+    originalName: file.name.slice(0, 255),
+    mimeType,
+    sizeBytes: file.size,
+    ...(dimensions.width && dimensions.width <= 10000 ? { width: dimensions.width } : {}),
+    ...(dimensions.height && dimensions.height <= 10000 ? { height: dimensions.height } : {}),
+    createdAt: new Date().toISOString(),
+  };
+
+  try {
+    await setDoc(doc(db, 'media', mediaId), fallbackRecord);
+  } catch (firestoreError) {
+    handleFirestoreError(firestoreError, OperationType.WRITE, `media/${mediaId}`);
+  }
+  return { ...fallbackRecord, source: 'cloud' };
 }
 
 export async function listCloudMedia(): Promise<MediaRecord[]> {
@@ -230,7 +384,7 @@ export async function listCloudMedia(): Promise<MediaRecord[]> {
   }
 }
 
-export async function deleteCloudMedia(id: string): Promise<void> {
+export async function deleteCloudMedia(id: string, storagePath?: string): Promise<void> {
   const safeId = id.replace(/[^a-zA-Z0-9_-]/g, '');
   if (!safeId) return;
   try {
@@ -238,10 +392,12 @@ export async function deleteCloudMedia(id: string): Promise<void> {
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `media/${safeId}`);
   }
-  try {
-    await deleteObject(ref(storage, `uploads/${safeId}`));
-  } catch {
-    // Storage file may not exist when stored on Express or Data URL
+  if (storagePath) {
+    try {
+      await deleteObject(ref(storage, storagePath));
+    } catch {
+      // Storage file may already be deleted
+    }
   }
 }
 
@@ -300,6 +456,68 @@ export async function deleteArticleFromFirestore(id: string) {
   const path = `articles/${id}`;
   try {
     await deleteDoc(doc(db, 'articles', id));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+/**
+ * Fetch all articles (published + drafts) directly from Cloud Firestore
+ */
+export async function fetchAllArticlesFromFirestore(): Promise<Article[]> {
+  try {
+    const snap = await getDocs(collection(db, 'articles'));
+    const list: Article[] = [];
+    snap.forEach((d) => {
+      list.push({ id: d.id, ...d.data() } as Article);
+    });
+    return list;
+  } catch (err) {
+    console.warn('[Firestore] Could not list articles:', err);
+    return [];
+  }
+}
+
+/**
+ * Fetch a single article or draft directly from Cloud Firestore
+ */
+export async function fetchArticleFromFirestore(id: string): Promise<Article | null> {
+  try {
+    const snap = await getDoc(doc(db, 'articles', id));
+    if (!snap.exists()) return null;
+    return { id: snap.id, ...snap.data() } as Article;
+  } catch (err) {
+    console.warn('[Firestore] Could not fetch article:', err);
+    return null;
+  }
+}
+
+/**
+ * Save category to Cloud Firestore
+ */
+export async function saveCategoryToFirestore(category: Partial<Category> & { id: string }) {
+  const path = `categories/${category.id}`;
+  const docRef = doc(db, 'categories', category.id);
+  const data = {
+    ...category,
+    status: (category as any).status === 'ARCHIVED' ? 'ARCHIVED' : 'PUBLISHED',
+    updatedAt: new Date().toISOString()
+  };
+  try {
+    await setDoc(docRef, data, { merge: true });
+    return data;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+/**
+ * Delete category from Cloud Firestore
+ */
+export async function deleteCategoryFromFirestore(id: string) {
+  const path = `categories/${id}`;
+  try {
+    await deleteDoc(doc(db, 'categories', id));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
   }

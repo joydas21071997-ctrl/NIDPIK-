@@ -21,7 +21,8 @@ import {
 } from 'lucide-react';
 import {
   saveArticleToFirestore,
-  uploadMediaToCloud,
+  fetchArticleFromFirestore,
+  uploadMediaWithFallback,
   formatFirestoreErrorForUser
 } from '../../services/firebaseSync';
 import { sanitizeImageSrc } from '../../utils/url';
@@ -82,66 +83,71 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
   const [connectingCloud, setConnectingCloud] = useState(false);
 
   useEffect(() => {
+    let active = true;
     if (!isNew && articleId) {
       setLoading(true);
-      api.articles.getOne(articleId)
-        .then((art) => {
-          if (art) {
-            setFormData({
-              title: art.title || '',
-              slug: art.slug || '',
-              excerpt: art.excerpt || '',
-              content: typeof art.content === 'string' ? art.content : (Array.isArray(art.content) ? art.content.join('\n\n') : ''),
-              coverImage: art.coverImage || art.image || '',
-              category: art.category || 'Guides',
-              authorId: art.authorId || art.author?.id || 'rahul-mehta',
-              readTime: art.readTime || art.readingTime || '5 min read',
-              tags: art.tags || [],
-              status: art.status || 'PUBLISHED',
-              relatedProductIds: art.relatedProductIds || art.recommendedProductIds || [],
-              seoTitle: art.seoTitle || '',
-              seoDescription: art.seoDescription || '',
-              canonicalUrl: art.canonicalUrl || '',
-              ogImage: art.ogImage || '',
-              geoTargetQuery: art.geoTargetQuery || '',
-              geoSummary: art.geoSummary || '',
-              geoKeyFacts: Array.isArray(art.geoKeyFacts) ? art.geoKeyFacts : [],
-              geoFaqs: Array.isArray(art.geoFaqs) ? art.geoFaqs : []
-            });
+      const hydrateForm = (art: any) => {
+        if (!active || !art) return;
+        setFormData({
+          title: art.title || '',
+          slug: art.slug || '',
+          excerpt: art.excerpt || '',
+          content: typeof art.content === 'string'
+            ? art.content
+            : (Array.isArray(art.content)
+              ? art.content.join('\n\n')
+              : (Array.isArray(art.paragraphs) ? art.paragraphs.join('\n\n') : '')),
+          coverImage: art.coverImage || art.image || '',
+          category: art.category || 'Guides',
+          authorId: art.authorId || art.author?.id || 'rahul-mehta',
+          readTime: art.readTime || art.readingTime || (art.readTimeMinutes ? `${art.readTimeMinutes} min read` : '5 min read'),
+          tags: Array.isArray(art.tags) ? art.tags : [],
+          status: (art.status as any) || 'PUBLISHED',
+          relatedProductIds: Array.isArray(art.relatedProductIds)
+            ? art.relatedProductIds
+            : (Array.isArray(art.recommendedProductIds) ? art.recommendedProductIds : []),
+          seoTitle: art.seoTitle || art.title || '',
+          seoDescription: art.seoDescription || art.excerpt || '',
+          canonicalUrl: art.canonicalUrl || '',
+          ogImage: art.ogImage || art.image || '',
+          geoTargetQuery: art.geoTargetQuery || '',
+          geoSummary: art.geoSummary || '',
+          geoKeyFacts: Array.isArray(art.geoKeyFacts) ? art.geoKeyFacts : [],
+          geoFaqs: Array.isArray(art.geoFaqs) ? art.geoFaqs : []
+        });
+      };
+
+      (async () => {
+        try {
+          const apiArt = await api.articles.getOne(articleId).catch(() => null);
+          if (apiArt) {
+            hydrateForm(apiArt);
+            return;
           }
-        })
-        .catch((err) => {
-          const rawArt = (articles || []).find(a => a.id === articleId || a.slug === articleId) || (getArticleBySlug ? getArticleBySlug(articleId) : undefined);
-          const localArt = rawArt as any;
+          const cloudArt = await fetchArticleFromFirestore(articleId);
+          if (cloudArt) {
+            hydrateForm(cloudArt);
+            return;
+          }
+          const localArt =
+            (articles || []).find((a) => a.id === articleId || a.slug === articleId) ||
+            (getArticleBySlug ? getArticleBySlug(articleId) : undefined);
           if (localArt) {
-            setFormData({
-              title: localArt.title || '',
-              slug: localArt.slug || '',
-              excerpt: localArt.excerpt || '',
-              content: typeof localArt.content === 'string' ? localArt.content : (Array.isArray(localArt.content) ? localArt.content.join('\n\n') : (Array.isArray(localArt.paragraphs) ? localArt.paragraphs.join('\n\n') : '')),
-              coverImage: localArt.coverImage || localArt.image || '',
-              category: localArt.category || 'Guides',
-              authorId: localArt.authorId || localArt.author?.id || 'rahul-mehta',
-              readTime: localArt.readTime || localArt.readingTime || (localArt.readTimeMinutes ? `${localArt.readTimeMinutes} min read` : '5 min read'),
-              tags: Array.isArray(localArt.tags) ? localArt.tags : [],
-              status: (localArt.status as any) || 'PUBLISHED',
-              relatedProductIds: Array.isArray(localArt.relatedProductIds) ? localArt.relatedProductIds : (Array.isArray(localArt.recommendedProductIds) ? localArt.recommendedProductIds : []),
-              seoTitle: localArt.seoTitle || localArt.title || '',
-              seoDescription: localArt.seoDescription || localArt.excerpt || '',
-              canonicalUrl: localArt.canonicalUrl || '',
-              ogImage: localArt.ogImage || localArt.image || '',
-              geoTargetQuery: localArt.geoTargetQuery || '',
-              geoSummary: localArt.geoSummary || '',
-              geoKeyFacts: Array.isArray(localArt.geoKeyFacts) ? localArt.geoKeyFacts : [],
-              geoFaqs: Array.isArray(localArt.geoFaqs) ? localArt.geoFaqs : []
-            });
-          } else {
-            setError(err.message || 'Article not found');
+            hydrateForm(localArt);
+          } else if (active) {
+            setError('Article not found');
           }
-        })
-        .finally(() => setLoading(false));
+        } catch (err: any) {
+          if (active) setError(err?.message || 'Article not found');
+        } finally {
+          if (active) setLoading(false);
+        }
+      })();
     }
-  }, [articleId, isNew, articles]);
+    return () => {
+      active = false;
+    };
+  }, [articleId, isNew]);
 
   const generateSlug = () => {
     if (!formData.title) return;
@@ -170,16 +176,8 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
   };
 
   const uploadImageFile = async (file: File): Promise<string> => {
-    try {
-      const serverRes = await api.media.upload(file);
-      if (serverRes && typeof serverRes.url === 'string' && serverRes.url) {
-        return serverRes.url;
-      }
-    } catch {
-      // Fallback to Firebase Cloud / Data URL upload when Express session is unavailable
-    }
-    const cloudRes = await uploadMediaToCloud(file);
-    return cloudRes.url;
+    const uploaded = await uploadMediaWithFallback(file, 'articles', (f) => api.media.upload(f));
+    return uploaded.url;
   };
 
   const handleCoverImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -195,9 +193,9 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
         coverImage: uploadedUrl,
         ogImage: prev.ogImage || uploadedUrl
       }));
-      setSuccessMsg('Cover image uploaded and attached!');
+      setSuccessMsg('Cover thumbnail uploaded and attached!');
     } catch (err: any) {
-      setError(err?.message || 'Cover image upload failed. Use PNG, JPG, WebP, or GIF (max 5MB).');
+      setError(formatFirestoreErrorForUser(err, 'Cover image upload failed. Use PNG, JPG, WebP, or GIF (max 10MB).'));
     } finally {
       setUploadingCover(false);
       e.target.value = '';
@@ -214,9 +212,9 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
       const uploadedUrl = await uploadImageFile(file);
       const altText = file.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ') || 'Article image';
       insertFormatting(`\n\n![${altText}](${uploadedUrl})\n\n`, '');
-      setSuccessMsg('Image uploaded and inserted into article body!');
+      setSuccessMsg('800×600 article image uploaded and inserted!');
     } catch (err: any) {
-      setError(err?.message || 'Image upload failed. Use PNG, JPG, WebP, or GIF (max 5MB).');
+      setError(formatFirestoreErrorForUser(err, 'Image upload failed. Use PNG, JPG, WebP, or GIF (max 10MB).'));
     } finally {
       setUploadingBodyImg(false);
       e.target.value = '';
@@ -263,20 +261,31 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
 
       const todayStr = new Date().toISOString().split('T')[0];
 
+      const safeCover = formData.coverImage || '';
+      const safeOgImage = formData.ogImage && !formData.ogImage.startsWith('data:')
+        ? formData.ogImage
+        : (safeCover.startsWith('data:') ? '' : safeCover);
+
       const payload = {
         ...formData,
+        title: formData.title.trim().slice(0, 300),
+        excerpt: formData.excerpt.trim().slice(0, 2000),
+        category: (formData.category || 'Guides').slice(0, 100),
+        tags: (formData.tags || []).slice(0, 30),
         status: effectiveStatus,
         id: targetId,
-        slug: cleanSlug,
+        slug: cleanSlug.slice(0, 200),
         categorySlug,
-        image: formData.coverImage,
+        coverImage: safeCover.startsWith('data:') ? '' : safeCover,
+        image: safeCover,
+        ogImage: safeOgImage,
         readingTime: formData.readTime,
         content: paragraphs,
         recommendedProductIds: formData.relatedProductIds,
-        geoTargetQuery: formData.geoTargetQuery.trim(),
-        geoSummary: formData.geoSummary.trim(),
-        geoKeyFacts: formData.geoKeyFacts.map((f) => f.trim()).filter(Boolean),
-        geoFaqs: formData.geoFaqs.filter((faq) => faq.question.trim() && faq.answer.trim()),
+        geoTargetQuery: formData.geoTargetQuery.trim().slice(0, 300),
+        geoSummary: formData.geoSummary.trim().slice(0, 1500),
+        geoKeyFacts: formData.geoKeyFacts.map((f) => f.trim()).filter(Boolean).slice(0, 20),
+        geoFaqs: formData.geoFaqs.filter((faq) => faq.question.trim() && faq.answer.trim()).slice(0, 20),
         author: selectedAuthor,
         publishedAt: todayStr,
         updatedAt: todayStr
@@ -486,10 +495,12 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
 
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-bold text-slate-700">Cover Image (URL বা সরাসরি আপলোড)</label>
+                  <label className="text-xs font-bold text-slate-700">
+                    Cover / Thumbnail <span className="text-[10px] font-semibold text-blue-600">(1920×1080 px)</span>
+                  </label>
                   <label className="text-[11px] font-bold text-blue-600 hover:underline flex items-center gap-1 cursor-pointer">
                     <Upload className="w-3 h-3" />
-                    <span>{uploadingCover ? 'Uploading...' : 'Upload from Device'}</span>
+                    <span>{uploadingCover ? 'Uploading...' : 'Upload Thumbnail'}</span>
                     <input
                       type="file"
                       accept="image/png,image/jpeg,image/webp,image/gif"
@@ -504,14 +515,14 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
                     type="text"
                     value={formData.coverImage}
                     onChange={(e) => setFormData({ ...formData, coverImage: e.target.value })}
-                    placeholder="https://... বা Upload from Device বাটনে ক্লিক করুন"
+                    placeholder="1920×1080 URL বা Upload Thumbnail বাটনে ক্লিক করুন"
                     className="flex-1 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:bg-white focus:outline-none focus:border-blue-500"
                   />
                   {formData.coverImage && (
                     <img
                       src={sanitizeImageSrc(formData.coverImage, '')}
                       alt="Cover preview"
-                      className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-100"
+                      className="w-16 h-9 rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-100"
                     />
                   )}
                 </div>
@@ -606,10 +617,10 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
                 </button>
                 <label
                   className="px-2.5 py-1 bg-white hover:bg-blue-50 hover:text-blue-600 border border-slate-200 rounded-md font-semibold transition-colors cursor-pointer flex items-center gap-1"
-                  title="Upload and insert image inside article"
+                  title="Upload and insert 800×600 image inside article"
                 >
                   <ImageIcon className="w-3.5 h-3.5 text-blue-600" />
-                  <span>{uploadingBodyImg ? 'Uploading...' : 'Insert Image'}</span>
+                  <span>{uploadingBodyImg ? 'Uploading...' : 'Insert Image (800×600)'}</span>
                   <input
                     type="file"
                     accept="image/png,image/jpeg,image/webp,image/gif"

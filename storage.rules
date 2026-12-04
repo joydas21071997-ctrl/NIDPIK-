@@ -1,0 +1,53 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email == 'joydas.21071997@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isValidRasterImage() {
+      return request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/(png|jpeg|jpg|webp|gif)');
+    }
+
+    // Blog covers (1920x1080), in-article images (800x600), product photos, categories & logos
+    match /uploads/{allPaths=**} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidRasterImage();
+      allow delete: if isAdmin();
+    }
+
+    match /articles/{allPaths=**} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidRasterImage();
+      allow delete: if isAdmin();
+    }
+
+    match /products/{allPaths=**} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidRasterImage();
+      allow delete: if isAdmin();
+    }
+
+    match /categories/{allPaths=**} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidRasterImage();
+      allow delete: if isAdmin();
+    }
+
+    match /logos/{allPaths=**} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidRasterImage();
+      allow delete: if isAdmin();
+    }
+
+    // Default deny for everything else
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
