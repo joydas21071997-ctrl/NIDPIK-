@@ -5,6 +5,7 @@ import { Breadcrumbs } from '../components/Breadcrumbs';
 import { DisclosureBox } from '../components/DisclosureBox';
 import { ProductCard } from '../components/ProductCard';
 import { safeOpenExternal, sanitizeImageSrc, sanitizeExternalUrl } from '../utils/url';
+import { isArticleLive, getEffectiveArticleStatus, formatScheduledDisplay } from '../utils/articleVisibility';
 import { FileText, ArrowRight, ArrowLeft, Tag, Search, Clock, RotateCcw, Check, Copy, MessageCircle, Twitter, CheckCircle2, Sparkles, HelpCircle } from 'lucide-react';
 
 function renderInlineMarkdown(text: string): React.ReactNode[] {
@@ -67,7 +68,7 @@ export const ArticlesPage: React.FC = () => {
   const { navigate, articles: contextArticles } = useApp();
   const allArticles = useMemo(() => {
     const base = contextArticles && contextArticles.length > 0 ? contextArticles : articles;
-    return base.filter((a) => !a.status || a.status === 'PUBLISHED' || a.status === 'active');
+    return base.filter((a) => isArticleLive(a));
   }, [contextArticles]);
 
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
@@ -317,15 +318,17 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ slug }) =>
     navigate,
     articles: contextArticles,
     products: contextProducts,
-    authors: contextAuthors
+    authors: contextAuthors,
+    isAdminAuthenticated
   } = useApp();
 
   const [copiedLink, setCopiedLink] = useState(false);
 
   const allArticles = contextArticles && contextArticles.length > 0 ? contextArticles : articles;
   const article = allArticles.find((a) => a.slug === slug) || getArticleBySlug(slug);
+  const articleIsLive = isArticleLive(article);
 
-  if (!article) {
+  if (!article || (!articleIsLive && !isAdminAuthenticated)) {
     return (
       <div className="max-w-4xl mx-auto py-16 px-4 text-center space-y-4">
         <div className="w-16 h-16 rounded-3xl bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center mx-auto text-xl font-bold">
@@ -438,7 +441,12 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ slug }) =>
     .filter(Boolean);
 
   const relatedArticles = allArticles
-    .filter((a) => a.slug !== article.slug && (a.categorySlug === article.categorySlug || a.category === article.category))
+    .filter(
+      (a) =>
+        a.slug !== article.slug &&
+        isArticleLive(a) &&
+        (a.categorySlug === article.categorySlug || a.category === article.category)
+    )
     .slice(0, 3);
 
   const handleShare = async (platform: 'whatsapp' | 'twitter' | 'native' | 'copy') => {
@@ -481,6 +489,25 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ slug }) =>
 
   return (
     <div className="max-w-3xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6 sm:space-y-8 overflow-hidden text-left">
+      {!articleIsLive && isAdminAuthenticated && (
+        <div className="p-3.5 bg-amber-50 border border-amber-300 rounded-2xl text-amber-900 text-xs flex items-center justify-between gap-3">
+          <span>
+            <strong>Admin Preview Mode:</strong> Status is currently{' '}
+            <span className="font-mono font-bold uppercase">{getEffectiveArticleStatus(article)}</span>
+            {article.scheduledAt && getEffectiveArticleStatus(article) === 'SCHEDULED'
+              ? ` (${formatScheduledDisplay(article.scheduledAt).label})`
+              : ''}{' '}
+            — public visitors cannot see this post yet.
+          </span>
+          <button
+            type="button"
+            onClick={() => navigate(`/admin/articles/${article.id}`)}
+            className="px-3 py-1 bg-amber-600 text-white font-bold rounded-lg shrink-0 cursor-pointer"
+          >
+            Back to Editor
+          </button>
+        </div>
+      )}
       {/* Schema.org Article + Speakable + FAQPage JSON-LD for Search & AI Engines */}
       <script
         type="application/ld+json"

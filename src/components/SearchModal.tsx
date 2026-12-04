@@ -2,9 +2,10 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import { Search, X, ArrowRight, Tag, BookOpen, Scale, FileText, Package, Sparkles } from 'lucide-react';
 import { searchAll, budgetTiers } from '../data';
+import { isArticleLive } from '../utils/articleVisibility';
 
 export const SearchModal: React.FC = () => {
-  const { searchModalOpen, setSearchModalOpen, navigate, openAiAdvisorWithPrompt, formatPrice } = useApp();
+  const { searchModalOpen, setSearchModalOpen, navigate, openAiAdvisorWithPrompt, formatPrice, articles: contextArticles } = useApp();
   const [query, setQuery] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -18,7 +19,21 @@ export const SearchModal: React.FC = () => {
 
   if (!searchModalOpen) return null;
 
-  const results = searchAll(query);
+  const baseResults = searchAll(query);
+  const qLower = query.toLowerCase().trim();
+  const matchedLiveArticles = qLower
+    ? (contextArticles || []).filter(
+        (a) =>
+          isArticleLive(a) &&
+          (a.title.toLowerCase().includes(qLower) ||
+            (a.excerpt || '').toLowerCase().includes(qLower) ||
+            (a.tags || []).some((t) => t.toLowerCase().includes(qLower)))
+      )
+    : [];
+  const results = {
+    ...baseResults,
+    articles: matchedLiveArticles.length > 0 ? matchedLiveArticles : baseResults.articles.filter((a) => isArticleLive(a))
+  };
   const hasResults =
     results.products.length > 0 ||
     results.guides.length > 0 ||

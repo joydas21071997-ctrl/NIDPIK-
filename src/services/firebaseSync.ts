@@ -437,9 +437,12 @@ export async function deleteProductFromFirestore(id: string) {
 export async function saveArticleToFirestore(article: Partial<Article> & { id: string }) {
   const path = `articles/${article.id}`;
   const docRef = doc(db, 'articles', article.id);
-  const data = {
+  const isScheduled = String(article.status || '').toUpperCase() === 'SCHEDULED' && Boolean(article.scheduledAt);
+  const data: Record<string, any> = {
     ...article,
-    updatedAt: new Date().toISOString(),
+    scheduledAt: isScheduled ? article.scheduledAt : null,
+    scheduleBatchId: isScheduled && article.scheduleBatchId ? article.scheduleBatchId : null,
+    updatedAt: new Date().toISOString().split('T')[0],
   };
   try {
     await setDoc(docRef, data, { merge: true });
@@ -447,6 +450,78 @@ export async function saveArticleToFirestore(article: Partial<Article> & { id: s
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
   }
+}
+
+/**
+ * Bulk schedule multiple articles across consecutive days at the same daily time in Cloud Firestore
+ */
+export async function bulkScheduleArticlesInFirestore(
+  items: Array<{
+    article: Partial<Article> & { id: string };
+    scheduledAt: string;
+    publishedAt: string;
+    scheduleBatchId: string;
+  }>
+): Promise<void> {
+  if (!auth.currentUser) {
+    throw new Error('Firebase Cloud কানেক্ট করা নেই। অনুগ্রহ করে প্রথমে "Connect Firebase Cloud (Google)" দিয়ে সাইন ইন করুন।');
+  }
+  const todayStr = new Date().toISOString().split('T')[0];
+  for (const item of items) {
+    const path = `articles/${item.article.id}`;
+    const docRef = doc(db, 'articles', item.article.id);
+    const payload = {
+      ...item.article,
+      status: 'SCHEDULED',
+      scheduledAt: item.scheduledAt,
+      scheduleBatchId: item.scheduleBatchId,
+      publishedAt: item.publishedAt,
+      updatedAt: todayStr
+    };
+    try {
+      await setDoc(docRef, payload, { merge: true });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, path);
+    }
+  }
+}
+
+/**
+ * Auto-promotes due SCHEDULED articles to PUBLISHED in Cloud Firestore when admin is connected
+ */
+export async function autoPublishDueScheduledArticlesInFirestore(articles: Article[]): Promise<string[]> {
+  if (!auth.currentUser || !Array.isArray(articles) || articles.length === 0) return [];
+  const nowMs = Date.now();
+  const promotedIds: string[] = [];
+  const todayStr = new Date().toISOString().split('T')[0];
+
+  for (const art of articles) {
+    if (
+      String(art.status || '').toUpperCase() === 'SCHEDULED' &&
+      art.scheduledAt &&
+      !Number.isNaN(Date.parse(art.scheduledAt)) &&
+      Date.parse(art.scheduledAt) <= nowMs
+    ) {
+      try {
+        await setDoc(
+          doc(db, 'articles', art.id),
+          {
+            ...art,
+            status: 'PUBLISHED',
+            scheduledAt: null,
+            scheduleBatchId: null,
+            publishedAt: String(art.scheduledAt).split('T')[0] || todayStr,
+            updatedAt: todayStr
+          },
+          { merge: true }
+        );
+        promotedIds.push(art.id);
+      } catch {
+        // Ignore individual promotion errors so listing never breaks
+      }
+    }
+  }
+  return promotedIds;
 }
 
 /**
@@ -462,7 +537,7 @@ export async function deleteArticleFromFirestore(id: string) {
 }
 
 /**
- * Fetch all articles (published + drafts) directly from Cloud Firestore
+ * Fetch all articles (published + drafts + scheduled) directly from Cloud Firestore
  */
 export async function fetchAllArticlesFromFirestore(): Promise<Article[]> {
   try {
@@ -479,7 +554,7 @@ export async function fetchAllArticlesFromFirestore(): Promise<Article[]> {
 }
 
 /**
- * Fetch a single article or draft directly from Cloud Firestore
+ * Fetch a single article, draft, or scheduled post directly from Cloud Firestore
  */
 export async function fetchArticleFromFirestore(id: string): Promise<Article | null> {
   try {

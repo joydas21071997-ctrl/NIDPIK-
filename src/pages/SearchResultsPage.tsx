@@ -1,18 +1,33 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { searchAll, products, getProductBySlug } from '../data';
+import { isArticleLive } from '../utils/articleVisibility';
 import { ProductCard } from '../components/ProductCard';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { Search, Package, BookOpen, Scale, FileText, ArrowRight, Heart } from 'lucide-react';
 
 export const SearchResultsPage: React.FC = () => {
-  const { currentPath, navigate } = useApp();
+  const { currentPath, navigate, articles: contextArticles } = useApp();
 
   // Extract query from URL if available, e.g. /search?q=earbuds
   const queryParam = new URLSearchParams(window.location.search).get('q') || '';
   const [activeTab, setActiveTab] = useState<'all' | 'products' | 'guides' | 'comparisons' | 'articles'>('all');
 
-  const results = searchAll(queryParam);
+  const baseResults = searchAll(queryParam);
+  const qLower = queryParam.toLowerCase().trim();
+  const matchedLiveArticles = qLower
+    ? (contextArticles || []).filter(
+        (a) =>
+          isArticleLive(a) &&
+          (a.title.toLowerCase().includes(qLower) ||
+            (a.excerpt || '').toLowerCase().includes(qLower) ||
+            (a.tags || []).some((t) => t.toLowerCase().includes(qLower)))
+      )
+    : [];
+  const results = {
+    ...baseResults,
+    articles: matchedLiveArticles.length > 0 ? matchedLiveArticles : baseResults.articles.filter((a) => isArticleLive(a))
+  };
   const totalResults =
     results.products.length +
     results.guides.length +

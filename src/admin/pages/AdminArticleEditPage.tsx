@@ -17,7 +17,9 @@ import {
   Check,
   Upload,
   Image as ImageIcon,
-  Cloud
+  Cloud,
+  CalendarClock,
+  Clock
 } from 'lucide-react';
 import {
   saveArticleToFirestore,
@@ -25,6 +27,11 @@ import {
   uploadMediaWithFallback,
   formatFirestoreErrorForUser
 } from '../../services/firebaseSync';
+import {
+  fromLocalDateAndTime,
+  toLocalDateTimeParts,
+  getTomorrowDateStr
+} from '../../utils/articleVisibility';
 import { sanitizeImageSrc } from '../../utils/url';
 
 interface Props {
@@ -62,7 +69,8 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
     authorId: 'rahul-mehta',
     readTime: '5 min read',
     tags: ['buying-advice', 'india'] as string[],
-    status: 'PUBLISHED' as 'DRAFT' | 'PUBLISHED' | 'ARCHIVED',
+    status: 'PUBLISHED' as 'DRAFT' | 'PUBLISHED' | 'SCHEDULED' | 'ARCHIVED',
+    scheduledAt: '',
     relatedProductIds: [] as string[],
     seoTitle: '',
     seoDescription: '',
@@ -81,6 +89,9 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
   const [uploadingCover, setUploadingCover] = useState(false);
   const [uploadingBodyImg, setUploadingBodyImg] = useState(false);
   const [connectingCloud, setConnectingCloud] = useState(false);
+  const [showScheduleBox, setShowScheduleBox] = useState(false);
+  const [scheduledDate, setScheduledDate] = useState(() => getTomorrowDateStr());
+  const [scheduledTime, setScheduledTime] = useState('09:00');
 
   useEffect(() => {
     let active = true;
@@ -103,6 +114,7 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
           readTime: art.readTime || art.readingTime || (art.readTimeMinutes ? `${art.readTimeMinutes} min read` : '5 min read'),
           tags: Array.isArray(art.tags) ? art.tags : [],
           status: (art.status as any) || 'PUBLISHED',
+          scheduledAt: art.scheduledAt || '',
           relatedProductIds: Array.isArray(art.relatedProductIds)
             ? art.relatedProductIds
             : (Array.isArray(art.recommendedProductIds) ? art.recommendedProductIds : []),
@@ -115,6 +127,14 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
           geoKeyFacts: Array.isArray(art.geoKeyFacts) ? art.geoKeyFacts : [],
           geoFaqs: Array.isArray(art.geoFaqs) ? art.geoFaqs : []
         });
+        if (art.scheduledAt) {
+          const parts = toLocalDateTimeParts(art.scheduledAt);
+          setScheduledDate(parts.date);
+          setScheduledTime(parts.time);
+        }
+        if (String(art.status || '').toUpperCase() === 'SCHEDULED') {
+          setShowScheduleBox(true);
+        }
       };
 
       (async () => {
@@ -221,19 +241,34 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
     }
   };
 
-  const executeSave = async (overrideStatus?: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED') => {
+  const executeSave = async (overrideStatus?: 'DRAFT' | 'PUBLISHED' | 'SCHEDULED' | 'ARCHIVED') => {
     setError(null);
     setSuccessMsg(null);
 
     if (!formData.title.trim()) {
-      setError('অনুগ্রহ করে প্রথমে Article Headline (শিরোনাম) লিখুন, তারপর Save Draft বা Publish দিন।');
+      setError('অনুগ্রহ করে প্রথমে Article Headline (শিরোনাম) লিখুন, তারপর Save Draft, Schedule বা Publish দিন।');
       setActiveTab('content');
       return;
     }
 
     const effectiveStatus = overrideStatus || formData.status;
+    let computedScheduledIso: string | undefined;
+    if (effectiveStatus === 'SCHEDULED') {
+      computedScheduledIso = fromLocalDateAndTime(scheduledDate, scheduledTime);
+      const ts = Date.parse(computedScheduledIso);
+      if (Number.isNaN(ts) || ts <= Date.now()) {
+        setShowScheduleBox(true);
+        setError('অনুগ্রহ করে ভবিষ্যতের তারিখ ও সময় (Future Date & Time) সিলেক্ট করুন, অথবা এখনই পাবলিশ করতে "Save & Publish" বাটনে ক্লিক করুন।');
+        return;
+      }
+    }
+
     if (overrideStatus && overrideStatus !== formData.status) {
-      setFormData((prev) => ({ ...prev, status: overrideStatus }));
+      setFormData((prev) => ({
+        ...prev,
+        status: overrideStatus,
+        scheduledAt: computedScheduledIso || ''
+      }));
     }
 
     setSaving(true);
@@ -266,7 +301,7 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
         ? formData.ogImage
         : (safeCover.startsWith('data:') ? '' : safeCover);
 
-      const payload = {
+      const payload: Record<string, any> = {
         ...formData,
         title: formData.title.trim().slice(0, 300),
         excerpt: formData.excerpt.trim().slice(0, 2000),
@@ -287,18 +322,68 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
         geoKeyFacts: formData.geoKeyFacts.map((f) => f.trim()).filter(Boolean).slice(0, 20),
         geoFaqs: formData.geoFaqs.filter((faq) => faq.question.trim() && faq.answer.trim()).slice(0, 20),
         author: selectedAuthor,
-        publishedAt: todayStr,
+        publishedAt: effectiveStatus === 'SCHEDULED' && scheduledDate ? scheduledDate : todayStr,
         updatedAt: todayStr
       };
 
-      await saveArticleToFirestore(payload);
-
-      if (isNew) {
-        await api.articles.create(payload).catch(() => null);
-        setSuccessMsg(effectiveStatus === 'PUBLISHED' ? 'Article published to Cloud Firestore!' : 'Draft saved to Cloud Firestore!');
+      if (effectiveStatus === 'SCHEDULED' && computedScheduledIso) {
+        payload.scheduledAt = computedScheduledIso;
       } else {
-        await api.articles.update(targetId, payload).catch(() => null);
-        setSuccessMsg(effectiveStatus === 'PUBLISHED' ? 'Article updated and published to Cloud Firestore!' : 'Draft updated in Cloud Firestore!');
+        delete payload.scheduledAt;
+      }
+
+      let savedToCloud = false;
+      let savedToBackend = false;
+      let cloudError: any = null;
+
+      if (isFirebaseCloudConnected) {
+        try {
+          await saveArticleToFirestore(payload as any);
+          savedToCloud = true;
+        } catch (err) {
+          cloudError = err;
+        }
+      }
+
+      try {
+        if (isNew) {
+          await api.articles.create(payload);
+        } else {
+          await api.articles.update(targetId, payload);
+        }
+        savedToBackend = true;
+      } catch {
+        // Express backend may be static on Firebase Hosting
+      }
+
+      if (!savedToCloud && !savedToBackend) {
+        if (cloudError) throw cloudError;
+        await saveArticleToFirestore(payload as any);
+      }
+
+      const formattedSchedule =
+        effectiveStatus === 'SCHEDULED' && computedScheduledIso
+          ? new Date(computedScheduledIso).toLocaleString(undefined, {
+              month: 'short',
+              day: 'numeric',
+              year: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit'
+            })
+          : '';
+
+      if (effectiveStatus === 'PUBLISHED') {
+        setSuccessMsg(
+          isNew
+            ? 'Article published live!'
+            : 'Article updated and published!'
+        );
+      } else if (effectiveStatus === 'SCHEDULED') {
+        setSuccessMsg(
+          `Article scheduled for ${formattedSchedule}! এটি নির্ধারিত সময়ে অটো-পাবলিশ হয়ে যাবে।`
+        );
+      } else {
+        setSuccessMsg('Draft saved! আপনি "Drafts" সেকশন থেকে পরে এটি এডিট, শিডিউল বা পাবলিশ করতে পারবেন।');
       }
 
       await refreshPublicData();
@@ -331,11 +416,11 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
       title={isNew ? 'Create New Article' : `Edit: ${formData.title}`}
       subtitle={isNew ? 'Draft an in-depth editorial article' : `Slug: /articles/${formData.slug}`}
       actions={
-        <div className="flex items-center gap-2">
+        <div className="flex items-center flex-wrap gap-2">
           <button
             type="button"
             onClick={() => navigate('/admin/articles')}
-            className="flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl transition-colors"
+            className="flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Back</span>
@@ -361,6 +446,20 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
           >
             <Save className="w-3.5 h-3.5" />
             <span>{saving ? 'Saving...' : 'Save Draft'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowScheduleBox((prev) => !prev)}
+            disabled={saving}
+            className={`flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl shadow-xs transition-colors cursor-pointer border ${
+              showScheduleBox || formData.status === 'SCHEDULED'
+                ? 'bg-indigo-600 text-white border-indigo-600'
+                : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200'
+            }`}
+          >
+            <CalendarClock className="w-3.5 h-3.5" />
+            <span>Schedule</span>
           </button>
 
           <button
@@ -414,6 +513,89 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
               <CheckCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
               Firebase Cloud Connected ({firebaseCloudEmail || 'Verified Admin'})
             </span>
+          </div>
+        )}
+
+        {/* INLINE SCHEDULE PUBLISH PANEL */}
+        {(showScheduleBox || formData.status === 'SCHEDULED') && (
+          <div className="p-5 bg-gradient-to-br from-indigo-50 via-blue-50/70 to-white border border-indigo-200 rounded-2xl shadow-2xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CalendarClock className="w-4 h-4 text-indigo-600 shrink-0" />
+                <div>
+                  <h3 className="text-xs font-extrabold text-slate-900">
+                    Schedule Auto-Publish (নির্ধারিত তারিখ ও সময়ে অটো-পাবলিশ)
+                  </h3>
+                  <p className="text-[11px] text-slate-600">
+                    ড্রাফট সেভ রেখে পরের দিন বা পছন্দের সময়ে অটো-পাবলিশ সেট করুন — নির্ধারিত সময়ে পোস্টটি লাইভ হয়ে যাবে।
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('/admin/articles/scheduled')}
+                className="text-[11px] font-bold text-indigo-700 hover:underline shrink-0 self-start sm:self-auto cursor-pointer"
+              >
+                Open Bulk Multi-Day Queue →
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+              <div>
+                <label className="text-[11px] font-bold text-slate-700 block mb-1">Publish Date</label>
+                <input
+                  type="date"
+                  value={scheduledDate}
+                  onChange={(e) => setScheduledDate(e.target.value)}
+                  className="w-full px-3 py-2 bg-white border border-indigo-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-slate-700 block mb-1">Publish Time</label>
+                <input
+                  type="time"
+                  value={scheduledTime}
+                  onChange={(e) => setScheduledTime(e.target.value)}
+                  className="w-full px-3 py-2 bg-white border border-indigo-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => executeSave('SCHEDULED')}
+                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl shadow-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Clock className="w-3.5 h-3.5" />
+                <span>{saving ? 'Scheduling...' : 'Save & Schedule Post'}</span>
+              </button>
+            </div>
+
+            <div className="flex items-center flex-wrap gap-1.5 pt-1 text-[11px]">
+              <span className="font-semibold text-slate-500 mr-1">Quick Presets:</span>
+              {[
+                { label: 'Tomorrow 09:00 AM', offsetDays: 1, time: '09:00' },
+                { label: 'Tomorrow 06:00 PM', offsetDays: 1, time: '18:00' },
+                { label: 'In 2 Days · 09:00 AM', offsetDays: 2, time: '09:00' },
+                { label: 'In 3 Days · 09:00 AM', offsetDays: 3, time: '09:00' }
+              ].map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => {
+                    const d = new Date();
+                    d.setDate(d.getDate() + preset.offsetDays);
+                    const y = d.getFullYear();
+                    const m = String(d.getMonth() + 1).padStart(2, '0');
+                    const day = String(d.getDate()).padStart(2, '0');
+                    setScheduledDate(`${y}-${m}-${day}`);
+                    setScheduledTime(preset.time);
+                  }}
+                  className="px-2.5 py-1 bg-white hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg font-semibold transition-colors cursor-pointer"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
@@ -547,11 +729,16 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
                   <span className="text-[11px] font-bold text-slate-500 mr-2">Status:</span>
                   <select
                     value={formData.status}
-                    onChange={(e) => setFormData({ ...formData, status: e.target.value as any })}
+                    onChange={(e) => {
+                      const next = e.target.value as any;
+                      setFormData({ ...formData, status: next });
+                      if (next === 'SCHEDULED') setShowScheduleBox(true);
+                    }}
                     className="px-2.5 py-1 text-xs font-bold rounded-lg bg-blue-50 text-blue-700 border border-blue-200"
                   >
                     <option value="PUBLISHED">🚀 Published</option>
                     <option value="DRAFT">📝 Draft</option>
+                    <option value="SCHEDULED">🕒 Scheduled</option>
                   </select>
                 </div>
               </div>
@@ -732,11 +919,16 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
               <label className="text-xs font-bold text-slate-700 block mb-1">Publication Status</label>
               <select
                 value={formData.status}
-                onChange={(e) => setFormData({ ...formData, status: e.target.value as any })}
+                onChange={(e) => {
+                  const next = e.target.value as any;
+                  setFormData({ ...formData, status: next });
+                  if (next === 'SCHEDULED') setShowScheduleBox(true);
+                }}
                 className="w-full sm:w-64 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold"
               >
                 <option value="PUBLISHED">PUBLISHED (Live)</option>
                 <option value="DRAFT">DRAFT (Unpublished)</option>
+                <option value="SCHEDULED">SCHEDULED (Auto-Publish Later)</option>
                 <option value="ARCHIVED">ARCHIVED</option>
               </select>
             </div>

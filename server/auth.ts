@@ -213,21 +213,14 @@ export function extractTokenFromRequest(req: Request): string | null {
   return null;
 }
 
-export async function authenticate(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+export async function resolveRequestUser(req: Request): Promise<AuthUser | null> {
   const token = extractTokenFromRequest(req);
-  if (!token) {
-    res.status(401).json({ error: 'Authentication required' });
-    return;
-  }
+  if (!token) return null;
 
   // 1) Support Firebase ID Tokens (Google Sign-In) cleanly
   if (token.split('.').length === 3) {
     const firebaseUser = await verifyFirebaseBearerToken(token);
-    if (firebaseUser) {
-      req.user = firebaseUser;
-      next();
-      return;
-    }
+    if (firebaseUser) return firebaseUser;
   }
 
   // 2) Support Express HMAC session tokens & cutoff after password changes
@@ -236,22 +229,30 @@ export async function authenticate(req: AuthenticatedRequest, res: Response, nex
     if (parts.length === 2) {
       const payload = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8')) as Partial<SessionTokenPayload>;
       if (typeof payload.iat === 'number' && payload.iat < minTokenIssuedAt) {
-        res.status(401).json({ error: 'Session expired. Please sign in again.' });
-        return;
+        return null;
       }
     }
   } catch {
-    res.status(401).json({ error: 'Invalid authentication token' });
+    return null;
+  }
+
+  return verifySessionToken(token);
+}
+
+export async function authenticate(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  const token = extractTokenFromRequest(req);
+  if (!token) {
+    res.status(401).json({ error: 'Authentication required' });
     return;
   }
 
-  const verifiedUser = verifySessionToken(token);
-  if (!verifiedUser) {
+  const resolvedUser = await resolveRequestUser(req);
+  if (!resolvedUser) {
     res.status(401).json({ error: 'Invalid or expired authentication token' });
     return;
   }
 
-  req.user = verifiedUser;
+  req.user = resolvedUser;
   next();
 }
 

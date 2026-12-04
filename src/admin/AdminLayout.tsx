@@ -25,8 +25,11 @@ import {
   Menu,
   X,
   UserCheck,
-  Mail
+  Mail,
+  FileEdit,
+  CalendarClock
 } from 'lucide-react';
+import { getEffectiveArticleStatus } from '../utils/articleVisibility';
 
 interface AdminLayoutProps {
   children: React.ReactNode;
@@ -41,7 +44,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   subtitle,
   actions
 }) => {
-  const { currentPath, navigate, adminUser, logoutAdmin, isAdminAuthenticated, isFirebaseCloudConnected, connectFirebaseCloud } = useApp();
+  const { currentPath, navigate, adminUser, logoutAdmin, isAdminAuthenticated, isFirebaseCloudConnected, connectFirebaseCloud, articles } = useApp();
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [connectingCloud, setConnectingCloud] = useState(false);
 
@@ -56,9 +59,26 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     return null;
   }
 
-  const navItems: Array<{ label: string; path: string; icon: any; roles?: string[] }> = [
+  const draftCount = (articles || []).filter((a) => getEffectiveArticleStatus(a) === 'DRAFT').length;
+  const scheduledCount = (articles || []).filter((a) => getEffectiveArticleStatus(a) === 'SCHEDULED').length;
+
+  const navItems: Array<{ label: string; path: string; icon: any; roles?: string[]; badge?: number; badgeColor?: string }> = [
     { label: 'Dashboard', path: '/admin', icon: LayoutDashboard },
     { label: 'Blog Articles', path: '/admin/articles', icon: FileText },
+    {
+      label: 'Drafts',
+      path: '/admin/articles/drafts',
+      icon: FileEdit,
+      badge: draftCount,
+      badgeColor: 'bg-amber-500/20 text-amber-300 border border-amber-400/30'
+    },
+    {
+      label: 'Scheduled Queue',
+      path: '/admin/articles/scheduled',
+      icon: CalendarClock,
+      badge: scheduledCount,
+      badgeColor: 'bg-indigo-500/25 text-indigo-200 border border-indigo-400/35'
+    },
     { label: 'Media Library', path: '/admin/media', icon: ImageIcon },
     { label: 'Categories', path: '/admin/categories', icon: Layers },
     { label: 'Subscribers', path: '/admin/subscribers', icon: Mail },
@@ -72,9 +92,19 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   };
 
   const isActive = (path: string) => {
-    if (path === '/admin' && currentPath === '/admin') return true;
-    if (path !== '/admin' && currentPath.startsWith(path)) return true;
-    return false;
+    const cleanCurrent = currentPath.split('?')[0].replace(/\/+$/, '') || '/';
+    if (path === '/admin') return cleanCurrent === '/admin';
+    if (path === '/admin/articles/drafts') return cleanCurrent === '/admin/articles/drafts';
+    if (path === '/admin/articles/scheduled') return cleanCurrent === '/admin/articles/scheduled';
+    if (path === '/admin/articles') {
+      return (
+        cleanCurrent === '/admin/articles' ||
+        (cleanCurrent.startsWith('/admin/articles/') &&
+          cleanCurrent !== '/admin/articles/drafts' &&
+          cleanCurrent !== '/admin/articles/scheduled')
+      );
+    }
+    return cleanCurrent.startsWith(path);
   };
 
   return (
@@ -108,14 +138,21 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               <button
                 key={item.path}
                 onClick={() => handleNavClick(item.path)}
-                className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition-colors text-left ${
+                className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-semibold transition-colors text-left cursor-pointer ${
                   active
                     ? 'bg-blue-600 text-white shadow-xs'
                     : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
                 }`}
               >
-                <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-slate-400'}`} />
-                <span className="truncate">{item.label}</span>
+                <span className="flex items-center gap-3 min-w-0">
+                  <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-slate-400'}`} />
+                  <span className="truncate">{item.label}</span>
+                </span>
+                {typeof item.badge === 'number' && item.badge > 0 && (
+                  <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md shrink-0 ${active ? 'bg-white/20 text-white' : item.badgeColor}`}>
+                    {item.badge}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -242,12 +279,19 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                     <button
                       key={item.path}
                       onClick={() => handleNavClick(item.path)}
-                      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold text-left ${
+                      className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold text-left ${
                         active ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white hover:bg-slate-800'
                       }`}
                     >
-                      <Icon className="w-4 h-4" />
-                      <span>{item.label}</span>
+                      <span className="flex items-center gap-3 min-w-0">
+                        <Icon className="w-4 h-4 shrink-0" />
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                      {typeof item.badge === 'number' && item.badge > 0 && (
+                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md shrink-0 ${active ? 'bg-white/20 text-white' : item.badgeColor}`}>
+                          {item.badge}
+                        </span>
+                      )}
                     </button>
                   );
                 })}

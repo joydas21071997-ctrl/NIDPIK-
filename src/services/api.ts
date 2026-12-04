@@ -213,20 +213,38 @@ export const api = {
   // Articles
   articles: {
     getAll: (status?: string) =>
-      request<any[]>(`/api/articles${status ? `?status=${status}` : ''}`),
-    getOne: (idOrSlug: string) => request<any>(`/api/articles/${idOrSlug}`),
+      request<any[]>(`/api/articles${status ? `?status=${encodeURIComponent(status)}` : ''}`),
+    getOne: (idOrSlug: string) => request<any>(`/api/articles/${encodeURIComponent(idOrSlug)}`),
     create: (data: any) =>
       request<any>('/api/articles', {
         method: 'POST',
         body: JSON.stringify(data)
       }),
     update: (id: string, data: any) =>
-      request<any>(`/api/articles/${id}`, {
+      request<any>(`/api/articles/${encodeURIComponent(id)}`, {
         method: 'PUT',
         body: JSON.stringify(data)
       }),
+    bulkSchedule: (
+      items: Array<{ id: string; scheduledAt: string; publishedAt?: string }>,
+      scheduleBatchId?: string
+    ) =>
+      request<{ success: boolean; scheduleBatchId: string; count: number; articles: any[] }>(
+        '/api/articles/bulk-schedule',
+        {
+          method: 'POST',
+          body: JSON.stringify({ items, scheduleBatchId })
+        }
+      ),
+    publishDue: () =>
+      request<{ success: boolean; promotedCount: number; promotedIds: string[] }>(
+        '/api/articles/publish-due',
+        {
+          method: 'POST'
+        }
+      ),
     delete: (id: string) =>
-      request<any>(`/api/articles/${id}`, {
+      request<any>(`/api/articles/${encodeURIComponent(id)}`, {
         method: 'DELETE'
       })
   },

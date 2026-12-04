@@ -305,17 +305,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           });
         }
 
-        // 2. Live Firestore Articles
+        // 2. Live Firestore Articles + Express Admin Store (includes Drafts & Scheduled when admin is signed in)
+        const adminArtList = adminToken ? await api.articles.getAll().catch(() => []) : [];
         const artSnap = await getDocs(collection(db, 'articles'));
-        if (!artSnap.empty) {
-          const cloudArticles: Article[] = [];
-          artSnap.forEach((d) => {
-            cloudArticles.push({ id: d.id, ...d.data() } as Article);
-          });
+        const cloudArticles: Article[] = [];
+        artSnap.forEach((d) => {
+          cloudArticles.push({ id: d.id, ...d.data() } as Article);
+        });
+        if (cloudArticles.length > 0 || (Array.isArray(adminArtList) && adminArtList.length > 0)) {
           setArticles((prev) => {
             const map = new Map<string, Article>();
             prev.forEach((a) => map.set(a.id, a));
             cloudArticles.forEach((a) => map.set(a.id, a));
+            if (Array.isArray(adminArtList)) {
+              adminArtList.forEach((a: Article) => map.set(a.id, a));
+            }
             return Array.from(map.values());
           });
         }
@@ -357,7 +361,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } finally {
       setIsLoadingData(false);
     }
-  }, []);
+  }, [adminToken]);
 
   useEffect(() => {
     refreshPublicData();

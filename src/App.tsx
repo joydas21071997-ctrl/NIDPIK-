@@ -89,16 +89,22 @@ const RouterView: React.FC = () => {
     return <AdminCategoriesPage />;
   }
 
-  // Admin Articles
+  // Admin Articles, Drafts & Scheduled Queue
   if (path === '/admin/articles/new') {
     return <AdminArticleEditPage />;
+  }
+  if (path === '/admin/articles/drafts') {
+    return <AdminArticlesPage initialFilter="DRAFT" />;
+  }
+  if (path === '/admin/articles/scheduled') {
+    return <AdminArticlesPage initialFilter="SCHEDULED" />;
   }
   if (path.startsWith('/admin/articles/')) {
     const id = path.replace('/admin/articles/', '');
     return <AdminArticleEditPage articleId={id} />;
   }
   if (path === '/admin/articles') {
-    return <AdminArticlesPage />;
+    return <AdminArticlesPage initialFilter="ALL" />;
   }
 
   // Admin Other Content Types

@@ -135,7 +135,9 @@ export interface Article {
   content: string[];
   tags: string[];
   recommendedProductIds?: string[];
-  status?: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED' | string;
+  status?: 'DRAFT' | 'PUBLISHED' | 'SCHEDULED' | 'ARCHIVED' | string;
+  scheduledAt?: string;
+  scheduleBatchId?: string;
   seoTitle?: string;
   seoDescription?: string;
   canonicalUrl?: string;

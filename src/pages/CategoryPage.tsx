@@ -5,6 +5,7 @@ import { ProductCard } from '../components/ProductCard';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { DisclosureBox } from '../components/DisclosureBox';
 import { ChevronDown, ArrowRight, BookOpen, Scale, FileText, HelpCircle, Clock } from 'lucide-react';
+import { isArticleLive } from '../utils/articleVisibility';
 
 interface CategoryPageProps {
   slug: string;
@@ -53,9 +54,10 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({ slug }) => {
   const allArticles = contextArticles && contextArticles.length > 0 ? contextArticles : articles;
   const relatedArticles = allArticles.filter(
     (a) =>
-      a.categorySlug === category.slug ||
-      a.category.toLowerCase().includes(category.name.toLowerCase()) ||
-      category.name.toLowerCase().includes(a.category.toLowerCase())
+      isArticleLive(a) &&
+      (a.categorySlug === category.slug ||
+        a.category.toLowerCase().includes(category.name.toLowerCase()) ||
+        category.name.toLowerCase().includes(a.category.toLowerCase()))
   );
 
   const displayedArticles = relatedArticles.slice(0, visibleArticleCount);

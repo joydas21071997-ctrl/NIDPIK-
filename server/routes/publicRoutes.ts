@@ -11,6 +11,8 @@ import { budgetTiers } from '../../src/data/budgetTiers';
 import { merchants } from '../../src/data/merchants';
 import { authors } from '../../src/data/authors';
 import type { Article } from '../../src/types';
+import { isArticleLive } from '../../src/utils/articleVisibility';
+import { readRuntimeArticleStore } from './contentRoutes';
 
 export const publicRouter = Router();
 
@@ -45,9 +47,13 @@ function decodeFirestoreValue(val: any): any {
 }
 
 async function fetchMergedPublishedArticles(): Promise<Article[]> {
+  const store = readRuntimeArticleStore();
+  const deletedSet = new Set(store.deletedIds);
   const merged = new Map<string, Article>();
   for (const a of articles) {
-    merged.set(a.id, a);
+    if (!deletedSet.has(a.id)) {
+      merged.set(a.id, a);
+    }
   }
 
   try {
@@ -67,18 +73,23 @@ async function fetchMergedPublishedArticles(): Promise<Article[]> {
           parsed[k] = decodeFirestoreValue(v);
         }
         const docId = String(docItem.name || '').split('/').pop() || parsed.id;
-        if (docId && parsed.title && parsed.slug) {
+        if (docId && parsed.title && parsed.slug && !deletedSet.has(docId)) {
           merged.set(docId, { id: docId, ...parsed } as Article);
         }
       }
     }
   } catch {
-    // Fallback cleanly to bundled catalog when offline or unreachable
+    // Fallback cleanly to bundled/runtime catalog when offline or unreachable
   }
 
-  return Array.from(merged.values()).filter(
-    (a) => !a.status || a.status === 'PUBLISHED' || a.status === 'active'
-  );
+  for (const [id, art] of Object.entries(store.articles)) {
+    if (!deletedSet.has(id) && art && art.title && art.slug) {
+      merged.set(id, { ...(merged.get(id) || {}), ...art, id } as Article);
+    }
+  }
+
+  const nowMs = Date.now();
+  return Array.from(merged.values()).filter((a) => isArticleLive(a, nowMs));
 }
 
 function getBaseUrl(req: Request): string {
@@ -89,10 +100,11 @@ function getBaseUrl(req: Request): string {
 // GET /api/public/bootstrap
 // Returns live public catalog baseline for frontend hydration
 publicRouter.get('/bootstrap', async (_req: Request, res: Response) => {
+  const liveArticles = await fetchMergedPublishedArticles();
   res.json({
     products,
     categories,
-    articles,
+    articles: liveArticles,
     buyingGuides,
     comparisons,
     reviews,
@@ -159,12 +171,13 @@ publicRouter.get('/search', async (req: Request, res: Response) => {
       )
       .slice(0, 10);
 
-    const matchedArticles = articles
+    const liveArticles = await fetchMergedPublishedArticles();
+    const matchedArticles = liveArticles
       .filter(
         (a) =>
           a.title.toLowerCase().includes(q) ||
-          a.excerpt.toLowerCase().includes(q) ||
-          a.category.toLowerCase().includes(q) ||
+          (a.excerpt || '').toLowerCase().includes(q) ||
+          (a.category || '').toLowerCase().includes(q) ||
           (a.geoSummary || '').toLowerCase().includes(q)
       )
       .slice(0, 10);

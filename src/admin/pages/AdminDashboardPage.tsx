@@ -22,8 +22,10 @@ import {
   ArrowUpRight,
   ShieldCheck,
   Search,
-  Mail
+  Mail,
+  CalendarClock
 } from 'lucide-react';
+import { getEffectiveArticleStatus } from '../../utils/articleVisibility';
 
 export const AdminDashboardPage: React.FC = () => {
   const {
@@ -96,30 +98,34 @@ export const AdminDashboardPage: React.FC = () => {
   const popularClickedList = Array.isArray(summary?.popularClicked) ? summary.popularClicked : [];
   const recentAuditsList = Array.isArray(summary?.recentAudits) ? summary.recentAudits : [];
 
+  const draftArticlesCount = (appArticles || []).filter((a) => getEffectiveArticleStatus(a) === 'DRAFT').length;
+  const scheduledArticlesCount = (appArticles || []).filter((a) => getEffectiveArticleStatus(a) === 'SCHEDULED').length;
+  const publishedArticlesCount = (appArticles || []).filter((a) => getEffectiveArticleStatus(a) === 'PUBLISHED').length;
+
   const statCards = [
     {
-      title: 'Blog Articles',
-      value: summary?.counts?.articles ?? 0,
-      sub: 'Published affiliate blog posts & guides',
+      title: 'Published Articles',
+      value: publishedArticlesCount || summary?.counts?.articles || 0,
+      sub: 'Live affiliate blog posts & guides',
       icon: FileText,
-      color: 'bg-amber-500/10 text-amber-600 border-amber-200',
+      color: 'bg-blue-500/10 text-blue-600 border-blue-200',
       action: () => navigate('/admin/articles')
     },
     {
-      title: 'Categories',
-      value: summary?.counts?.categories ?? 0,
-      sub: 'Active blog categories',
-      icon: Layers,
-      color: 'bg-blue-500/10 text-blue-600 border-blue-200',
-      action: () => navigate('/admin/categories')
+      title: 'Saved Drafts',
+      value: draftArticlesCount,
+      sub: 'Unpublished drafts ready to edit or schedule',
+      icon: FileEdit,
+      color: 'bg-amber-500/10 text-amber-600 border-amber-200',
+      action: () => navigate('/admin/articles/drafts')
     },
     {
-      title: 'Affiliate Clicks',
-      value: summary?.counts?.clicks ?? 0,
-      sub: 'Tracked outbound affiliate clicks',
-      icon: MousePointerClick,
-      color: 'bg-emerald-500/10 text-emerald-600 border-emerald-200',
-      action: () => navigate('/admin/analytics')
+      title: 'Scheduled Queue',
+      value: scheduledArticlesCount,
+      sub: 'Queued posts auto-publishing on set dates',
+      icon: CalendarClock,
+      color: 'bg-indigo-500/10 text-indigo-600 border-indigo-200',
+      action: () => navigate('/admin/articles/scheduled')
     },
     {
       title: 'Subscribers',

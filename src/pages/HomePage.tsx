@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { articles } from '../data/articles';
-import { categories } from '../data/categories';
+import { isArticleLive } from '../utils/articleVisibility';
+import { sanitizeImageSrc } from '../utils/url';
 import { CategoryPills } from '../components/CategoryPills';
 import { Search, ArrowRight, FileText, Clock, Mail, CheckCircle2, Send, Sparkles } from 'lucide-react';
 import { db } from '../firebase/config';
@@ -9,7 +10,10 @@ import { doc, setDoc } from 'firebase/firestore';
 import { api } from '../services/api';
 
 export const HomePage: React.FC = () => {
-  const { navigate, setSearchModalOpen } = useApp();
+  const { navigate, setSearchModalOpen, articles: contextArticles } = useApp();
+  const liveArticles = (contextArticles && contextArticles.length > 0 ? contextArticles : articles).filter((a) =>
+    isArticleLive(a)
+  );
 
   const [lowerEmail, setLowerEmail] = useState('');
   const [lowerSubscribed, setLowerSubscribed] = useState(false);
@@ -99,13 +103,13 @@ export const HomePage: React.FC = () => {
             onClick={() => navigate('/articles')}
             className="text-xs font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1 cursor-pointer"
           >
-            <span>View All ({articles.length})</span>
+            <span>View All ({liveArticles.length})</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
-          {articles.map((art) => (
+          {liveArticles.slice(0, 9).map((art) => (
             <div
               key={art.id}
               onClick={() => navigate(`/articles/${art.slug}`)}
@@ -113,7 +117,7 @@ export const HomePage: React.FC = () => {
             >
               <div className="aspect-16/10 rounded-lg sm:rounded-xl overflow-hidden bg-slate-100 relative">
                 <img
-                  src={art.image}
+                  src={sanitizeImageSrc(art.image || art.coverImage, 'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=800&q=80')}
                   alt={art.title}
                   loading="lazy"
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
