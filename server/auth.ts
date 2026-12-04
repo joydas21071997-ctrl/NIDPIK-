@@ -5,6 +5,13 @@ import { Request, Response, NextFunction } from 'express';
 import { initializeApp as initializeAdminApp, getApps as getAdminApps, getApp as getAdminApp } from 'firebase-admin/app';
 import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 
+import {
+  DEFAULT_PERMISSIONS_BY_ROLE,
+  resolveTeamMemberByEmail,
+  ROOT_OWNER_EMAIL,
+  type TeamPermissions
+} from './teamStore';
+
 function getFirebaseProjectId(): string | undefined {
   if (process.env.FIREBASE_PROJECT_ID) return process.env.FIREBASE_PROJECT_ID;
   try {
@@ -21,14 +28,6 @@ function getFirebaseProjectId(): string | undefined {
   return undefined;
 }
 
-function getAllowedAdminEmails(): Set<string> {
-  const emails = new Set<string>(['joydas.21071997@gmail.com']);
-  if (process.env.ADMIN_EMAIL) {
-    emails.add(process.env.ADMIN_EMAIL.trim().toLowerCase());
-  }
-  return emails;
-}
-
 async function verifyFirebaseBearerToken(token: string): Promise<AuthUser | null> {
   // Firebase ID tokens are standard 3-segment JWTs; Express HMAC tokens are 2 segments.
   if (!token || token.split('.').length !== 3) return null;
@@ -42,15 +41,30 @@ async function verifyFirebaseBearerToken(token: string): Promise<AuthUser | null
     if (!email || decoded.email_verified !== true) {
       return null;
     }
-    if (!getAllowedAdminEmails().has(email)) {
+
+    if (email === ROOT_OWNER_EMAIL) {
+      return {
+        id: decoded.uid,
+        email,
+        name: typeof decoded.name === 'string' && decoded.name ? decoded.name : 'NIDPIK Main Admin',
+        role: 'OWNER',
+        status: 'active',
+        permissions: { ...DEFAULT_PERMISSIONS_BY_ROLE.OWNER }
+      };
+    }
+
+    const member = await resolveTeamMemberByEmail(email, token);
+    if (!member || member.status !== 'active') {
       return null;
     }
+
     return {
       id: decoded.uid,
       email,
-      name: typeof decoded.name === 'string' && decoded.name ? decoded.name : 'NIDPIK Site Administrator',
-      role: 'OWNER',
-      status: 'active'
+      name: member.name || (typeof decoded.name === 'string' && decoded.name ? decoded.name : email),
+      role: member.role,
+      status: 'active',
+      permissions: member.permissions
     };
   } catch {
     return null;
@@ -63,6 +77,7 @@ export interface AuthUser {
   name: string;
   role: 'OWNER' | 'ADMIN' | 'EDITOR';
   status: 'active' | 'disabled';
+  permissions?: TeamPermissions;
 }
 
 export interface AuthenticatedRequest extends Request {
@@ -264,6 +279,25 @@ export function requireRole(allowedRoles: Array<'OWNER' | 'ADMIN' | 'EDITOR'>) {
     }
     if (!allowedRoles.includes(req.user.role)) {
       res.status(403).json({ error: 'Insufficient administrative permissions' });
+      return;
+    }
+    next();
+  };
+}
+
+export function requirePermission(permission: keyof TeamPermissions) {
+  return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    if (!req.user) {
+      res.status(401).json({ error: 'Authentication required' });
+      return;
+    }
+    if (req.user.role === 'OWNER') {
+      next();
+      return;
+    }
+    const perms = req.user.permissions || DEFAULT_PERMISSIONS_BY_ROLE[req.user.role];
+    if (!perms || !perms[permission]) {
+      res.status(403).json({ error: 'Insufficient permissions for this action' });
       return;
     }
     next();

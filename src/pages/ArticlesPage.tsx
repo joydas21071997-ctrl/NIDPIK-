@@ -698,27 +698,42 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ slug }) =>
       )}
 
       {/* AUTHOR BIO CARD */}
-      {author && (
-        <div className="p-4 sm:p-6 bg-slate-50 rounded-xl sm:rounded-2xl border border-slate-200 flex flex-col sm:flex-row items-start sm:items-center gap-3.5 sm:gap-4">
-          <img
-            src={author.avatar}
-            alt={author.name}
-            className="w-12 h-12 rounded-full object-cover shrink-0 border border-slate-300"
-          />
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Written By
-              </span>
-              <span className="text-[10px] bg-blue-50 text-blue-700 font-bold px-1.5 py-0.2 rounded-md">
-                Verified Expert
-              </span>
+      {author && (() => {
+        const safeAvatar = sanitizeImageSrc(author.avatar, '');
+        const initials = (author.name || 'ED')
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((p) => p[0]?.toUpperCase() || '')
+          .join('');
+        return (
+          <div className="p-4 sm:p-6 bg-slate-50 rounded-xl sm:rounded-2xl border border-slate-200 flex flex-col sm:flex-row items-start sm:items-center gap-3.5 sm:gap-4">
+            {safeAvatar ? (
+              <img
+                src={safeAvatar}
+                alt={author.name}
+                className="w-12 h-12 rounded-full object-cover shrink-0 border border-slate-300"
+              />
+            ) : (
+              <div className="w-12 h-12 rounded-full bg-blue-100 text-blue-700 font-extrabold text-sm flex items-center justify-center shrink-0 border border-blue-200">
+                {initials || 'ED'}
+              </div>
+            )}
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Written By
+                </span>
+                <span className="text-[10px] bg-blue-50 text-blue-700 font-bold px-1.5 py-0.2 rounded-md">
+                  Verified Expert
+                </span>
+              </div>
+              <h4 className="text-sm font-bold text-slate-900">{author.name} · {author.role}</h4>
+              <p className="text-xs text-slate-500 leading-relaxed">{author.bio}</p>
             </div>
-            <h4 className="text-sm font-bold text-slate-900">{author.name} · {author.role}</h4>
-            <p className="text-xs text-slate-500 leading-relaxed">{author.bio}</p>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* RELATED ARTICLES SECTION */}
       {relatedArticles.length > 0 && (

@@ -756,15 +756,28 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
               </div>
 
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">Author *</label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-bold text-slate-700">Author *</label>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/admin/authors')}
+                    className="text-[11px] font-bold text-blue-600 hover:text-blue-700 hover:underline cursor-pointer"
+                  >
+                    Manage Authors →
+                  </button>
+                </div>
                 <select
-                  value={formData.authorId}
+                  value={authors.some((a) => a.id === formData.authorId) ? formData.authorId : (authors[0]?.id || '')}
                   onChange={(e) => setFormData({ ...formData, authorId: e.target.value })}
                   className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
                 >
-                  {authors.map((a) => (
-                    <option key={a.id} value={a.id}>{a.name} ({a.role})</option>
-                  ))}
+                  {authors.length === 0 ? (
+                    <option value="">No authors yet — add one in Authors</option>
+                  ) : (
+                    authors.map((a) => (
+                      <option key={a.id} value={a.id}>{a.name} ({a.role})</option>
+                    ))
+                  )}
                 </select>
               </div>
 

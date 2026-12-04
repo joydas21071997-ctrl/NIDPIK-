@@ -10,14 +10,20 @@ import {
   ProblemCollection,
   BudgetTier,
   Merchant,
-  Author
+  Author,
+  TeamPermissions
 } from '../types';
 import { api, isApiUnavailable, setApiAuthToken } from '../services/api';
 import {
   firebaseAdminLogin,
   firebaseAdminGoogleLogin,
-  firebaseAdminLogout
+  firebaseAdminLogout,
+  resolveFirebaseAdminProfile
 } from '../services/adminAuth';
+import {
+  DEFAULT_PERMISSIONS_BY_ROLE,
+  normalizePermissions
+} from '../services/firebaseSync';
 import { db, auth } from '../firebase/config';
 import { onAuthStateChanged } from 'firebase/auth';
 import { collection, getDocs } from 'firebase/firestore';
@@ -40,6 +46,7 @@ export interface AdminUser {
   name: string;
   role: 'OWNER' | 'ADMIN' | 'EDITOR';
   status: 'active' | 'disabled';
+  permissions?: TeamPermissions;
   lastLogin?: string;
 }
 
@@ -147,6 +154,7 @@ interface AppContextType {
   connectFirebaseCloud: () => Promise<void>;
   logoutAdmin: () => Promise<void>;
   hasRole: (allowedRoles: Array<'OWNER' | 'ADMIN' | 'EDITOR'>) => boolean;
+  hasPermission: (permission: keyof TeamPermissions) => boolean;
 }
 
 const AppContext = createContext<AppContextType | null>(null);
@@ -287,7 +295,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (data.problemCollections?.length) setProblemCollections(data.problemCollections);
         if (data.budgetTiers?.length) setBudgetTiers(data.budgetTiers);
         if (data.merchants?.length) setMerchants(data.merchants);
-        if (data.authors?.length) setAuthors(data.authors);
+        if (Array.isArray(data.authors)) setAuthors(data.authors);
         if (data.settings) setSettings(data.settings);
       }
 
@@ -356,6 +364,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             return Array.from(map.values());
           });
         }
+
+        // 5. Live Firestore Authors (respecting DELETED tombstones so removed defaults stay deleted)
+        const authSnap = await getDocs(collection(db, 'authors'));
+        if (!authSnap.empty) {
+          const cloudAuthors: Author[] = [];
+          const deletedAuthorIds = new Set<string>();
+          authSnap.forEach((d) => {
+            const item = { id: d.id, ...d.data() } as Author;
+            if (item.status === 'DELETED') {
+              deletedAuthorIds.add(item.id);
+            } else {
+              cloudAuthors.push(item);
+            }
+          });
+          setAuthors((prev) => {
+            const baseList = Array.isArray(data?.authors) ? data.authors : prev;
+            const map = new Map<string, Author>();
+            baseList.forEach((a: Author) => {
+              if (!deletedAuthorIds.has(a.id) && a.status !== 'DELETED') {
+                map.set(a.id, a);
+              }
+            });
+            cloudAuthors.forEach((a) => {
+              if (!deletedAuthorIds.has(a.id)) {
+                map.set(a.id, a);
+              }
+            });
+            return Array.from(map.values());
+          });
+        }
       } catch (fErr) {
         console.warn('[NIDPIK] Firestore real-time sync note:', fErr);
       }
@@ -385,10 +423,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       try {
         const res = await api.auth.me();
         if (!cancelled && res.user) {
+          const role = res.user.role === 'OWNER' || res.user.role === 'ADMIN' ? res.user.role : 'EDITOR';
           const safeUser: AdminUser = {
             ...res.user,
-            email: (res.user.role === 'OWNER' || res.user.id === 'owner_primary') ? 'admin@nidpik.com' : (res.user.email || 'admin@nidpik.com'),
-            name: 'NIDPIK Site Administrator'
+            email: res.user.email || 'admin@nidpik.com',
+            name: res.user.name || 'NIDPIK Site Administrator',
+            role,
+            permissions: normalizePermissions(role, res.user.permissions)
           };
           setIsLoadingData(true);
           setAdminToken('cookie-session');
@@ -402,16 +443,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             await auth.authStateReady();
             if (!cancelled && auth.currentUser) {
               const fbToken = await auth.currentUser.getIdToken();
+              const profile = await resolveFirebaseAdminProfile(auth.currentUser);
               setApiAuthToken(fbToken);
               setIsLoadingData(true);
               setAdminToken(fbToken);
-              setAdminUser({
-                id: auth.currentUser.uid,
-                email: 'admin@nidpik.com',
-                name: 'NIDPIK Site Administrator',
-                role: 'OWNER',
-                status: 'active'
-              });
+              setAdminUser(profile);
               return;
             }
           } catch {}
@@ -424,16 +460,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         await auth.authStateReady();
         if (!cancelled && auth.currentUser) {
           const fbToken = await auth.currentUser.getIdToken();
+          const profile = await resolveFirebaseAdminProfile(auth.currentUser);
           setApiAuthToken(fbToken);
           setIsLoadingData(true);
           setAdminToken(fbToken);
-          setAdminUser({
-            id: auth.currentUser.uid,
-            email: 'admin@nidpik.com',
-            name: 'NIDPIK Site Administrator',
-            role: 'OWNER',
-            status: 'active'
-          });
+          setAdminUser(profile);
         } else {
           clearSession();
         }
@@ -599,10 +630,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Admin Auth Handlers (in-memory token + HttpOnly cookie)
   const applyAdminSession = (token: string, user: AdminUser) => {
+    const role = user.role === 'OWNER' || user.role === 'ADMIN' ? user.role : 'EDITOR';
     const safeUser: AdminUser = {
       ...user,
-      email: (user.role === 'OWNER' || user.id === 'owner_primary') ? 'admin@nidpik.com' : (user.email || 'admin@nidpik.com'),
-      name: 'NIDPIK Site Administrator'
+      email: user.email || 'admin@nidpik.com',
+      name: user.name || 'NIDPIK Site Administrator',
+      role,
+      permissions: normalizePermissions(role, user.permissions)
     };
     setApiAuthToken(token);
     setAdminToken(token);
@@ -665,6 +699,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const hasRole = useCallback((allowedRoles: Array<'OWNER' | 'ADMIN' | 'EDITOR'>) => {
     if (!adminUser) return false;
     return allowedRoles.includes(adminUser.role);
+  }, [adminUser]);
+
+  const hasPermission = useCallback((permission: keyof TeamPermissions) => {
+    if (!adminUser) return false;
+    if (adminUser.role === 'OWNER') return true;
+    const perms = adminUser.permissions || DEFAULT_PERMISSIONS_BY_ROLE[adminUser.role];
+    return Boolean(perms && perms[permission]);
   }, [adminUser]);
 
   const updateLogoState = useCallback((newLogoUrl: string) => {
@@ -746,7 +787,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         loginAdminWithGoogle,
         connectFirebaseCloud,
         logoutAdmin,
-        hasRole
+        hasRole,
+        hasPermission
       }}
     >
       {children}

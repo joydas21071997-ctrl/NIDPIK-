@@ -3,10 +3,18 @@ import {
   GoogleAuthProvider,
   signInWithEmailAndPassword,
   signInWithPopup,
-  signOut
+  signOut,
+  type User
 } from 'firebase/auth';
+import type { TeamPermissions, TeamRole } from '../types';
+import {
+  DEFAULT_PERMISSIONS_BY_ROLE,
+  fetchTeamMemberByEmailFromFirestore,
+  ROOT_OWNER_EMAIL
+} from './firebaseSync';
+import { api, setApiAuthToken } from './api';
 
-export type AdminRole = 'OWNER' | 'ADMIN' | 'EDITOR';
+export type AdminRole = TeamRole;
 
 export interface AdminProfile {
   id: string;
@@ -14,6 +22,7 @@ export interface AdminProfile {
   name: string;
   role: AdminRole;
   status: 'active' | 'disabled';
+  permissions: TeamPermissions;
   lastLogin?: string;
 }
 
@@ -39,6 +48,71 @@ function friendlyMessage(err: unknown): string {
   return FRIENDLY_ERRORS[code] || (err as Error)?.message || 'Login failed. Please verify credentials.';
 }
 
+export async function resolveFirebaseAdminProfile(user: User): Promise<AdminProfile> {
+  const email = (user.email || '').trim().toLowerCase();
+  if (!email) {
+    await signOut(auth).catch(() => {});
+    throw new Error('Google account has no verified email address.');
+  }
+
+  if (email === ROOT_OWNER_EMAIL) {
+    return {
+      id: user.uid,
+      email,
+      name: user.displayName || 'NIDPIK Main Admin',
+      role: 'OWNER',
+      status: 'active',
+      permissions: { ...DEFAULT_PERMISSIONS_BY_ROLE.OWNER },
+      lastLogin: new Date().toISOString()
+    };
+  }
+
+  // 1) Check Firestore team_members/{emailDocId}
+  const cloudMember = await fetchTeamMemberByEmailFromFirestore(email);
+  if (cloudMember) {
+    if (cloudMember.status !== 'active') {
+      await signOut(auth).catch(() => {});
+      throw new Error('আপনার অ্যাকাউন্টটি অ্যাডমিন দ্বারা নিষ্ক্রিয় (disabled) করা হয়েছে।');
+    }
+    return {
+      id: user.uid,
+      email,
+      name: cloudMember.name || user.displayName || email,
+      role: cloudMember.role,
+      status: 'active',
+      permissions: cloudMember.permissions,
+      lastLogin: new Date().toISOString()
+    };
+  }
+
+  // 2) Fallback check via Express /api/auth/me using Firebase ID Token
+  try {
+    const idToken = await user.getIdToken();
+    setApiAuthToken(idToken);
+    const res = await api.auth.me();
+    if (res?.user && res.user.status === 'active') {
+      const role: TeamRole = res.user.role === 'OWNER' || res.user.role === 'ADMIN' ? res.user.role : 'EDITOR';
+      return {
+        id: user.uid,
+        email,
+        name: res.user.name || user.displayName || email,
+        role,
+        status: 'active',
+        permissions: res.user.permissions || { ...DEFAULT_PERMISSIONS_BY_ROLE[role] },
+        lastLogin: new Date().toISOString()
+      };
+    }
+  } catch {
+    // Reject below
+  }
+
+  setApiAuthToken(null);
+  await signOut(auth).catch(() => {});
+  throw new Error(
+    `এই ইমেইলটি (${email}) অ্যাডমিন বা এডিটর হিসেবে অনুমোদিত নয়। মূল অ্যাডমিনের মাধ্যমে "Team & Permissions" সেকশনে ইমেইলটি যোগ করুন।`
+  );
+}
+
 export async function firebaseAdminLogin(
   email: string,
   password: string
@@ -51,17 +125,8 @@ export async function firebaseAdminLogin(
   try {
     const credential = await signInWithEmailAndPassword(auth, normalized, password);
     const token = await credential.user.getIdToken();
-    return {
-      token,
-      user: {
-        id: credential.user.uid,
-        email: credential.user.email || normalized,
-        name: credential.user.displayName || 'Site Administrator',
-        role: 'OWNER',
-        status: 'active',
-        lastLogin: new Date().toISOString()
-      }
-    };
+    const profile = await resolveFirebaseAdminProfile(credential.user);
+    return { token, user: profile };
   } catch (err) {
     await signOut(auth).catch(() => {});
     throw new Error(friendlyMessage(err));
@@ -74,17 +139,8 @@ export async function firebaseAdminGoogleLogin(): Promise<{ token: string; user:
     provider.setCustomParameters({ prompt: 'select_account' });
     const credential = await signInWithPopup(auth, provider);
     const token = await credential.user.getIdToken();
-    return {
-      token,
-      user: {
-        id: credential.user.uid,
-        email: credential.user.email || '',
-        name: credential.user.displayName || 'Site Administrator',
-        role: 'OWNER',
-        status: 'active',
-        lastLogin: new Date().toISOString()
-      }
-    };
+    const profile = await resolveFirebaseAdminProfile(credential.user);
+    return { token, user: profile };
   } catch (err) {
     await signOut(auth).catch(() => {});
     throw new Error(friendlyMessage(err));

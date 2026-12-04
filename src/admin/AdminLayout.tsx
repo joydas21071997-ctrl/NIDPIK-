@@ -30,6 +30,7 @@ import {
   CalendarClock
 } from 'lucide-react';
 import { getEffectiveArticleStatus } from '../utils/articleVisibility';
+import type { TeamPermissions } from '../types';
 
 interface AdminLayoutProps {
   children: React.ReactNode;
@@ -44,7 +45,17 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   subtitle,
   actions
 }) => {
-  const { currentPath, navigate, adminUser, logoutAdmin, isAdminAuthenticated, isFirebaseCloudConnected, connectFirebaseCloud, articles } = useApp();
+  const {
+    currentPath,
+    navigate,
+    adminUser,
+    logoutAdmin,
+    isAdminAuthenticated,
+    isFirebaseCloudConnected,
+    connectFirebaseCloud,
+    articles,
+    hasPermission
+  } = useApp();
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [connectingCloud, setConnectingCloud] = useState(false);
 
@@ -62,13 +73,23 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   const draftCount = (articles || []).filter((a) => getEffectiveArticleStatus(a) === 'DRAFT').length;
   const scheduledCount = (articles || []).filter((a) => getEffectiveArticleStatus(a) === 'SCHEDULED').length;
 
-  const navItems: Array<{ label: string; path: string; icon: any; roles?: string[]; badge?: number; badgeColor?: string }> = [
-    { label: 'Dashboard', path: '/admin', icon: LayoutDashboard },
-    { label: 'Blog Articles', path: '/admin/articles', icon: FileText },
+  const navItems: Array<{
+    label: string;
+    path: string;
+    icon: any;
+    permission?: keyof TeamPermissions;
+    section?: 'content' | 'team';
+    badge?: number;
+    badgeColor?: string;
+  }> = [
+    { label: 'Dashboard', path: '/admin', icon: LayoutDashboard, section: 'content' },
+    { label: 'Blog Articles', path: '/admin/articles', icon: FileText, permission: 'manageArticles', section: 'content' },
     {
       label: 'Drafts',
       path: '/admin/articles/drafts',
       icon: FileEdit,
+      permission: 'manageArticles',
+      section: 'content',
       badge: draftCount,
       badgeColor: 'bg-amber-500/20 text-amber-300 border border-amber-400/30'
     },
@@ -76,15 +97,23 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       label: 'Scheduled Queue',
       path: '/admin/articles/scheduled',
       icon: CalendarClock,
+      permission: 'manageArticles',
+      section: 'content',
       badge: scheduledCount,
       badgeColor: 'bg-indigo-500/25 text-indigo-200 border border-indigo-400/35'
     },
-    { label: 'Media Library', path: '/admin/media', icon: ImageIcon },
-    { label: 'Categories', path: '/admin/categories', icon: Layers },
-    { label: 'Subscribers', path: '/admin/subscribers', icon: Mail },
-    { label: 'Analytics', path: '/admin/analytics', icon: BarChart3 },
-    { label: 'Site Settings', path: '/admin/settings', icon: Settings }
+    { label: 'Media Library', path: '/admin/media', icon: ImageIcon, permission: 'manageMedia', section: 'content' },
+    { label: 'Categories', path: '/admin/categories', icon: Layers, permission: 'manageCategories', section: 'content' },
+    { label: 'Authors', path: '/admin/authors', icon: UserCheck, permission: 'manageAuthors', section: 'team' },
+    { label: 'Team & Permissions', path: '/admin/users', icon: Shield, permission: 'manageTeam', section: 'team' },
+    { label: 'Subscribers', path: '/admin/subscribers', icon: Mail, permission: 'viewAnalytics', section: 'team' },
+    { label: 'Analytics', path: '/admin/analytics', icon: BarChart3, permission: 'viewAnalytics', section: 'team' },
+    { label: 'Site Settings', path: '/admin/settings', icon: Settings, permission: 'manageSettings', section: 'team' }
   ];
+
+  const visibleNavItems = navItems.filter((item) => !item.permission || hasPermission(item.permission));
+  const contentNavItems = visibleNavItems.filter((item) => item.section !== 'team');
+  const teamNavItems = visibleNavItems.filter((item) => item.section === 'team');
 
   const handleNavClick = (path: string) => {
     navigate(path);
@@ -128,10 +157,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           <div className="text-[10px] uppercase font-bold text-slate-500 px-3 py-1.5 tracking-wider">
             Content &amp; Catalog
           </div>
-          {navItems.map((item) => {
-            if (item.roles && adminUser && !item.roles.includes(adminUser.role)) {
-              return null;
-            }
+          {contentNavItems.map((item) => {
             const active = isActive(item.path);
             const Icon = item.icon;
             return (
@@ -156,6 +182,34 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               </button>
             );
           })}
+
+          {teamNavItems.length > 0 && (
+            <>
+              <div className="text-[10px] uppercase font-bold text-slate-500 px-3 pt-4 pb-1.5 tracking-wider">
+                Team &amp; System
+              </div>
+              {teamNavItems.map((item) => {
+                const active = isActive(item.path);
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.path}
+                    onClick={() => handleNavClick(item.path)}
+                    className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-semibold transition-colors text-left cursor-pointer ${
+                      active
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
+                    }`}
+                  >
+                    <span className="flex items-center gap-3 min-w-0">
+                      <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-slate-400'}`} />
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </>
+          )}
         </div>
 
         {/* CURRENT USER & LOGOUT */}
@@ -163,7 +217,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           <div className="flex items-center justify-between">
             <div className="min-w-0 pr-2">
               <span className="text-xs font-bold text-white block truncate">{adminUser?.name || 'Site Administrator'}</span>
-              <span className="text-[10px] font-mono text-slate-400 block truncate">admin@nidpik.com</span>
+              <span className="text-[10px] font-mono text-slate-400 block truncate">{adminUser?.email || 'Not signed in'}</span>
             </div>
             <span className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider shrink-0 ${
               adminUser?.role === 'OWNER' ? 'bg-amber-400/20 text-amber-300 border border-amber-400/30' :
@@ -269,10 +323,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               </div>
 
               <div className="space-y-1 overflow-y-auto max-h-[60vh]">
-                {navItems.map((item) => {
-                  if (item.roles && adminUser && !item.roles.includes(adminUser.role)) {
-                    return null;
-                  }
+                {visibleNavItems.map((item) => {
                   const active = isActive(item.path);
                   const Icon = item.icon;
                   return (
@@ -313,8 +364,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
 
               <div className="flex items-center justify-between text-xs">
                 <div className="truncate pr-2">
-                  <span className="text-white font-semibold block truncate">Site Administrator</span>
-                  <span className="text-slate-400 text-[10px] font-mono block truncate">admin@nidpik.com</span>
+                  <span className="text-white font-semibold block truncate">{adminUser?.name || 'Site Administrator'}</span>
+                  <span className="text-slate-400 text-[10px] font-mono block truncate">{adminUser?.email || 'Not signed in'}</span>
                 </div>
                 <button
                   onClick={() => logoutAdmin()}

@@ -9,10 +9,10 @@ import { articles } from '../../src/data/articles';
 import { problemCollections } from '../../src/data/problemCollections';
 import { budgetTiers } from '../../src/data/budgetTiers';
 import { merchants } from '../../src/data/merchants';
-import { authors } from '../../src/data/authors';
 import type { Article } from '../../src/types';
 import { isArticleLive } from '../../src/utils/articleVisibility';
 import { readRuntimeArticleStore } from './contentRoutes';
+import { getMergedAuthors } from '../teamStore';
 
 export const publicRouter = Router();
 
@@ -100,7 +100,10 @@ function getBaseUrl(req: Request): string {
 // GET /api/public/bootstrap
 // Returns live public catalog baseline for frontend hydration
 publicRouter.get('/bootstrap', async (_req: Request, res: Response) => {
-  const liveArticles = await fetchMergedPublishedArticles();
+  const [liveArticles, liveAuthors] = await Promise.all([
+    fetchMergedPublishedArticles(),
+    getMergedAuthors().catch(() => [])
+  ]);
   res.json({
     products,
     categories,
@@ -111,7 +114,7 @@ publicRouter.get('/bootstrap', async (_req: Request, res: Response) => {
     problemCollections,
     budgetTiers,
     merchants,
-    authors,
+    authors: liveAuthors,
     settings: {},
     serverTime: new Date().toISOString()
   });

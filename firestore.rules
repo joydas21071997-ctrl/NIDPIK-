@@ -32,10 +32,94 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isRootOwner() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() == 'joydas.21071997@gmail.com';
+    }
+
+    function emailDocId() {
+      return request.auth.token.email.lower().replace('[^a-z0-9]', '_');
+    }
+
+    function staffMemberPath() {
+      return /databases/$(database)/documents/team_members/$(emailDocId());
+    }
+
+    function hasVerifiedStaffDoc() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email is string &&
+        exists(staffMemberPath()) &&
+        get(staffMemberPath()).data.status == 'active' &&
+        get(staffMemberPath()).data.email == request.auth.token.email.lower();
+    }
+
+    function staffData() {
+      return get(staffMemberPath()).data;
+    }
+
     function isAdmin() {
       return isSignedIn() && (
+        isRootOwner() ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        (request.auth.token.email == 'joydas.21071997@gmail.com' && request.auth.token.email_verified == true)
+        (hasVerifiedStaffDoc() && staffData().role in ['OWNER', 'ADMIN'])
+      );
+    }
+
+    function isEditorialStaff() {
+      return isAdmin() || (hasVerifiedStaffDoc() && staffData().role == 'EDITOR');
+    }
+
+    function canDeleteArticles() {
+      return isAdmin() || (
+        hasVerifiedStaffDoc() &&
+        staffData().role == 'EDITOR' &&
+        'permissions' in staffData() &&
+        staffData().permissions.deleteArticles == true
+      );
+    }
+
+    function canManageAuthors() {
+      return isAdmin() || (
+        hasVerifiedStaffDoc() &&
+        staffData().role == 'EDITOR' &&
+        'permissions' in staffData() &&
+        staffData().permissions.manageAuthors == true
+      );
+    }
+
+    function canManageMedia() {
+      return isAdmin() || (
+        hasVerifiedStaffDoc() &&
+        staffData().role == 'EDITOR' &&
+        'permissions' in staffData() &&
+        staffData().permissions.manageMedia == true
+      );
+    }
+
+    function canManageCategories() {
+      return isAdmin() || (
+        hasVerifiedStaffDoc() &&
+        staffData().role == 'EDITOR' &&
+        'permissions' in staffData() &&
+        staffData().permissions.manageCategories == true
+      );
+    }
+
+    function isOwnerRole() {
+      return isRootOwner() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (hasVerifiedStaffDoc() && staffData().role == 'OWNER');
+    }
+
+    function canManageTeam() {
+      return isOwnerRole() || (
+        hasVerifiedStaffDoc() &&
+        staffData().role == 'ADMIN' &&
+        'permissions' in staffData() &&
+        staffData().permissions.manageTeam == true
       );
     }
 
@@ -180,6 +264,37 @@ service cloud.firestore {
         (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64));
     }
 
+    function isValidAuthor(data, authorId) {
+      return data.keys().hasAll(['id', 'name']) &&
+        data.keys().hasOnly(['id', 'name', 'role', 'avatar', 'bio', 'status', 'createdAt', 'updatedAt']) &&
+        data.id == authorId &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 120 &&
+        (!('role' in data) || (data.role is string && data.role.size() <= 120)) &&
+        (!('avatar' in data) || (data.avatar is string && data.avatar.size() <= 1000000)) &&
+        (!('bio' in data) || (data.bio is string && data.bio.size() <= 1000)) &&
+        (!('status' in data) || data.status in ['ACTIVE', 'DELETED']) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64)) &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    function isValidTeamMember(data, memberId) {
+      return data.keys().hasAll(['id', 'email', 'name', 'role', 'status']) &&
+        data.keys().hasOnly(['id', 'email', 'name', 'role', 'status', 'permissions', 'addedBy', 'createdAt', 'updatedAt', 'lastLogin']) &&
+        data.id == memberId &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 150 &&
+        data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$') &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
+        data.role in ['OWNER', 'ADMIN', 'EDITOR'] &&
+        data.status in ['active', 'disabled'] &&
+        (!('permissions' in data) || data.permissions is map) &&
+        (!('addedBy' in data) || (data.addedBy is string && data.addedBy.size() <= 150)) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64)) &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64)) &&
+        (!('lastLogin' in data) || data.lastLogin == null || (data.lastLogin is string && data.lastLogin.size() <= 64));
+    }
+
     // PRODUCTS (Public non-PII catalog read, Admin-only write)
     match /products/{productId} {
       allow get: if isValidId(productId);
@@ -203,13 +318,13 @@ service cloud.firestore {
       }
     }
 
-    // ARTICLES (Public non-PII catalog read, Admin-only write)
+    // ARTICLES (Public non-PII catalog read, Editorial Staff write, controlled delete)
     match /articles/{articleId} {
       allow get: if isValidId(articleId);
       allow list: if true;
-      allow create: if isAdmin() && isValidId(articleId) && isValidArticle(incoming()) && incoming().id == articleId;
-      allow update: if isAdmin() && isValidId(articleId) && isValidArticle(incoming()) && incoming().id == existing().id;
-      allow delete: if isAdmin() && isValidId(articleId);
+      allow create: if isEditorialStaff() && isValidId(articleId) && isValidArticle(incoming()) && incoming().id == articleId;
+      allow update: if isEditorialStaff() && isValidId(articleId) && isValidArticle(incoming()) && incoming().id == existing().id;
+      allow delete: if canDeleteArticles() && isValidId(articleId);
     }
 
     // BUYING GUIDES (Public non-PII catalog read, Admin-only write)
@@ -221,22 +336,22 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(guideId);
     }
 
-    // CATEGORIES (Public non-PII catalog read, Admin-only write)
+    // CATEGORIES (Public non-PII catalog read, Admin or permitted Editor write)
     match /categories/{categoryId} {
       allow get: if isValidId(categoryId);
       allow list: if true;
-      allow create: if isAdmin() && isValidId(categoryId) && isValidCategory(incoming()) && incoming().id == categoryId;
-      allow update: if isAdmin() && isValidId(categoryId) && isValidCategory(incoming()) && incoming().id == existing().id;
-      allow delete: if isAdmin() && isValidId(categoryId);
+      allow create: if canManageCategories() && isValidId(categoryId) && isValidCategory(incoming()) && incoming().id == categoryId;
+      allow update: if canManageCategories() && isValidId(categoryId) && isValidCategory(incoming()) && incoming().id == existing().id;
+      allow delete: if canManageCategories() && isValidId(categoryId);
     }
 
-    // MEDIA LIBRARY (Admin-only read and write)
+    // MEDIA LIBRARY (Editorial staff read and permitted write)
     match /media/{mediaId} {
-      allow get: if isAdmin() && isValidId(mediaId);
-      allow list: if isAdmin();
-      allow create: if isAdmin() && isValidId(mediaId) && isValidMedia(incoming()) && incoming().id == mediaId;
-      allow update: if isAdmin() && isValidId(mediaId) && isValidMedia(incoming()) && incoming().id == existing().id;
-      allow delete: if isAdmin() && isValidId(mediaId);
+      allow get: if isEditorialStaff() && isValidId(mediaId);
+      allow list: if isEditorialStaff();
+      allow create: if canManageMedia() && isValidId(mediaId) && isValidMedia(incoming()) && incoming().id == mediaId;
+      allow update: if canManageMedia() && isValidId(mediaId) && isValidMedia(incoming()) && incoming().id == existing().id;
+      allow delete: if canManageMedia() && isValidId(mediaId);
     }
 
     // PRICE ALERTS (Contains PII email: public create only, Admin-only read/update/delete)
@@ -279,6 +394,40 @@ service cloud.firestore {
       allow create: if isAdmin() && isValidId(adminId) && isValidAdminDoc(incoming(), adminId);
       allow update: if isAdmin() && isValidId(adminId) && isValidAdminDoc(incoming(), adminId) && incoming().uid == existing().uid;
       allow delete: if isAdmin() && isValidId(adminId);
+    }
+
+    // EDITORIAL AUTHORS (Public non-PII bylines, Admin or permitted Editor write)
+    match /authors/{authorId} {
+      allow get: if isValidId(authorId);
+      allow list: if true;
+      allow create: if canManageAuthors() && isValidId(authorId) && isValidAuthor(incoming(), authorId);
+      allow update: if canManageAuthors() && isValidId(authorId) && isValidAuthor(incoming(), authorId) && incoming().id == existing().id;
+      allow delete: if canManageAuthors() && isValidId(authorId);
+    }
+
+    // TEAM MEMBERS & ROLES (Contains PII email: self-get for verified invitees, Owner / manageTeam-Admin write)
+    match /team_members/{memberId} {
+      allow get: if isValidId(memberId) && (
+        isAdmin() ||
+        (isVerifiedUser() && request.auth.token.email is string && emailDocId() == memberId)
+      );
+      allow list: if isAdmin();
+      allow create: if canManageTeam() &&
+        isValidId(memberId) &&
+        isValidTeamMember(incoming(), memberId) &&
+        memberId == incoming().email.lower().replace('[^a-z0-9]', '_') &&
+        (incoming().role != 'OWNER' || isOwnerRole());
+      allow update: if canManageTeam() &&
+        isValidId(memberId) &&
+        isValidTeamMember(incoming(), memberId) &&
+        incoming().id == existing().id &&
+        incoming().email == existing().email &&
+        (incoming().role != 'OWNER' || isOwnerRole()) &&
+        (existing().email != 'joydas.21071997@gmail.com' || (incoming().role == 'OWNER' && incoming().status == 'active'));
+      allow delete: if canManageTeam() &&
+        isValidId(memberId) &&
+        existing().email != 'joydas.21071997@gmail.com' &&
+        (existing().role != 'OWNER' || isOwnerRole());
     }
   }
 }

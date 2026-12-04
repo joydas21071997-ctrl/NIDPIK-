@@ -9,6 +9,7 @@ import {
   AuthenticatedRequest,
   extractTokenFromRequest,
   logAudit,
+  requirePermission,
   requireRole,
   resolveRequestUser
 } from '../auth';
@@ -562,7 +563,7 @@ contentRouter.put(
 contentRouter.delete(
   '/articles/:id',
   authenticate,
-  requireRole(['OWNER', 'ADMIN']),
+  requirePermission('deleteArticles'),
   async (req: AuthenticatedRequest, res: Response) => {
     try {
       const targetId = String(req.params.id || '').replace(/[^a-zA-Z0-9_-]/g, '');

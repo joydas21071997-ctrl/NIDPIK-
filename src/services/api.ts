@@ -429,18 +429,23 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(data)
       }),
-    updateRole: (id: string, role: string) =>
-      request<any>(`/api/admin/users/${id}/role`, {
+    update: (id: string, data: any) =>
+      request<any>(`/api/admin/users/${encodeURIComponent(id)}`, {
         method: 'PUT',
-        body: JSON.stringify({ role })
+        body: JSON.stringify(data)
+      }),
+    updateRole: (id: string, role: string, permissions?: any) =>
+      request<any>(`/api/admin/users/${encodeURIComponent(id)}/role`, {
+        method: 'PUT',
+        body: JSON.stringify({ role, permissions })
       }),
     updateStatus: (id: string, status: 'active' | 'disabled') =>
-      request<any>(`/api/admin/users/${id}/status`, {
+      request<any>(`/api/admin/users/${encodeURIComponent(id)}/status`, {
         method: 'PUT',
         body: JSON.stringify({ status })
       }),
     delete: (id: string) =>
-      request<any>(`/api/admin/users/${id}`, {
+      request<any>(`/api/admin/users/${encodeURIComponent(id)}`, {
         method: 'DELETE'
       })
   },

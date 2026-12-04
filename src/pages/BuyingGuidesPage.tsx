@@ -6,6 +6,7 @@ import { DisclosureBox } from '../components/DisclosureBox';
 import { ProductCard } from '../components/ProductCard';
 import { ComparisonTable } from '../components/ComparisonTable';
 import { BookOpen, Calendar, Clock, Check, X, ArrowRight, HelpCircle, ChevronDown, User } from 'lucide-react';
+import { sanitizeImageSrc } from '../utils/url';
 
 export const BuyingGuidesPage: React.FC = () => {
   const { navigate } = useApp();
@@ -247,20 +248,35 @@ export const BuyingGuideDetailPage: React.FC<BuyingGuideDetailPageProps> = ({ sl
       )}
 
       {/* AUTHOR BIO */}
-      {author && (
-        <div className="p-4 sm:p-6 bg-slate-50 rounded-2xl border border-slate-200 flex items-center gap-3.5 sm:gap-4">
-          <img
-            src={author.avatar}
-            alt={author.name}
-            className="w-12 h-12 rounded-full object-cover shrink-0"
-          />
-          <div className="space-y-1">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Written By</span>
-            <h4 className="text-sm font-bold text-slate-900">{author.name} · {author.role}</h4>
-            <p className="text-xs text-slate-500 leading-relaxed">{author.bio}</p>
+      {author && (() => {
+        const safeAvatar = sanitizeImageSrc(author.avatar, '');
+        const initials = (author.name || 'ED')
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((p) => p[0]?.toUpperCase() || '')
+          .join('');
+        return (
+          <div className="p-4 sm:p-6 bg-slate-50 rounded-2xl border border-slate-200 flex items-center gap-3.5 sm:gap-4">
+            {safeAvatar ? (
+              <img
+                src={safeAvatar}
+                alt={author.name}
+                className="w-12 h-12 rounded-full object-cover shrink-0 border border-slate-200"
+              />
+            ) : (
+              <div className="w-12 h-12 rounded-full bg-blue-100 text-blue-700 font-extrabold text-sm flex items-center justify-center shrink-0 border border-blue-200">
+                {initials || 'ED'}
+              </div>
+            )}
+            <div className="space-y-1">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Written By</span>
+              <h4 className="text-sm font-bold text-slate-900">{author.name} · {author.role}</h4>
+              <p className="text-xs text-slate-500 leading-relaxed">{author.bio}</p>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 };

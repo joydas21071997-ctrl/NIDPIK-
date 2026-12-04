@@ -6,12 +6,41 @@ export interface Merchant {
   affiliateBaseUrl: string;
 }
 
+export type TeamRole = 'OWNER' | 'ADMIN' | 'EDITOR';
+
+export interface TeamPermissions {
+  manageArticles: boolean;
+  deleteArticles: boolean;
+  manageMedia: boolean;
+  manageCategories: boolean;
+  manageAuthors: boolean;
+  viewAnalytics: boolean;
+  manageSettings: boolean;
+  manageTeam: boolean;
+}
+
+export interface TeamMember {
+  id: string;
+  email: string;
+  name: string;
+  role: TeamRole;
+  status: 'active' | 'disabled';
+  permissions: TeamPermissions;
+  addedBy?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  lastLogin?: string | null;
+}
+
 export interface Author {
   id: string;
   name: string;
   role: string;
   avatar: string;
   bio: string;
+  status?: 'ACTIVE' | 'DELETED';
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface Product {

@@ -50,8 +50,37 @@ import { AdminSettingsPage } from './admin/pages/AdminSettingsPage';
 import { AdminAuditLogsPage } from './admin/pages/AdminAuditLogsPage';
 import { AdminSubscribersPage } from './admin/pages/AdminSubscribersPage';
 
+import { AdminLayout } from './admin/AdminLayout';
+import type { TeamPermissions } from './types';
+
+const AdminPermissionBlocked: React.FC<{ section: string }> = ({ section }) => {
+  const { navigate } = useApp();
+  return (
+    <AdminLayout title="Access Restricted" subtitle="Insufficient permission for this admin section">
+      <div className="max-w-lg mx-auto my-12 bg-white border border-slate-200 rounded-2xl p-6 text-center space-y-4 shadow-2xs">
+        <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto font-black text-lg">
+          !
+        </div>
+        <div className="space-y-1">
+          <h2 className="text-base font-extrabold text-slate-900">Permission Required: {section}</h2>
+          <p className="text-xs text-slate-500">
+            Your account does not currently have permission to access {section}. Ask the Primary Owner to grant access in Team &amp; Permissions.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => navigate('/admin')}
+          className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer"
+        >
+          Back to Dashboard
+        </button>
+      </div>
+    </AdminLayout>
+  );
+};
+
 const RouterView: React.FC = () => {
-  const { currentPath, navigate, setSearchModalOpen, isAdminAuthenticated } = useApp();
+  const { currentPath, navigate, setSearchModalOpen, isAdminAuthenticated, hasPermission } = useApp();
 
   // Normalize path (strip query params and trailing slash)
   const path = currentPath.split('?')[0].replace(/\/+$/, '') || '/';
@@ -64,65 +93,64 @@ const RouterView: React.FC = () => {
     if (!isAdminAuthenticated) {
       return <AdminLoginPage />;
     }
-    if (path === '/admin/login') {
+    if (path === '/admin/login' || path === '/admin') {
       return <AdminDashboardPage />;
     }
 
-    if (path === '/admin') {
-      return <AdminDashboardPage />;
+    const requirePerm = (perm: keyof TeamPermissions, label: string, node: React.ReactNode) =>
+      hasPermission(perm) ? node : <AdminPermissionBlocked section={label} />;
+
+    // Admin Products
+    if (path === '/admin/products/new') {
+      return requirePerm('manageArticles', 'Products', <AdminProductEditPage />);
+    }
+    if (path.startsWith('/admin/products/')) {
+      const id = path.replace('/admin/products/', '');
+      return requirePerm('manageArticles', 'Products', <AdminProductEditPage productId={id} />);
+    }
+    if (path === '/admin/products') {
+      return requirePerm('manageArticles', 'Products', <AdminProductsPage />);
     }
 
-  // Admin Products
-  if (path === '/admin/products/new') {
-    return <AdminProductEditPage />;
-  }
-  if (path.startsWith('/admin/products/')) {
-    const id = path.replace('/admin/products/', '');
-    return <AdminProductEditPage productId={id} />;
-  }
-  if (path === '/admin/products') {
-    return <AdminProductsPage />;
-  }
+    // Admin Categories
+    if (path === '/admin/categories') {
+      return requirePerm('manageCategories', 'Categories', <AdminCategoriesPage />);
+    }
 
-  // Admin Categories
-  if (path === '/admin/categories') {
-    return <AdminCategoriesPage />;
-  }
+    // Admin Articles, Drafts & Scheduled Queue
+    if (path === '/admin/articles/new') {
+      return requirePerm('manageArticles', 'Blog Articles', <AdminArticleEditPage />);
+    }
+    if (path === '/admin/articles/drafts') {
+      return requirePerm('manageArticles', 'Drafts', <AdminArticlesPage initialFilter="DRAFT" />);
+    }
+    if (path === '/admin/articles/scheduled') {
+      return requirePerm('manageArticles', 'Scheduled Queue', <AdminArticlesPage initialFilter="SCHEDULED" />);
+    }
+    if (path.startsWith('/admin/articles/')) {
+      const id = path.replace('/admin/articles/', '');
+      return requirePerm('manageArticles', 'Blog Articles', <AdminArticleEditPage articleId={id} />);
+    }
+    if (path === '/admin/articles') {
+      return requirePerm('manageArticles', 'Blog Articles', <AdminArticlesPage initialFilter="ALL" />);
+    }
 
-  // Admin Articles, Drafts & Scheduled Queue
-  if (path === '/admin/articles/new') {
-    return <AdminArticleEditPage />;
-  }
-  if (path === '/admin/articles/drafts') {
-    return <AdminArticlesPage initialFilter="DRAFT" />;
-  }
-  if (path === '/admin/articles/scheduled') {
-    return <AdminArticlesPage initialFilter="SCHEDULED" />;
-  }
-  if (path.startsWith('/admin/articles/')) {
-    const id = path.replace('/admin/articles/', '');
-    return <AdminArticleEditPage articleId={id} />;
-  }
-  if (path === '/admin/articles') {
-    return <AdminArticlesPage initialFilter="ALL" />;
-  }
-
-  // Admin Other Content Types
-  if (path === '/admin/guides') return <AdminGuidesPage />;
-  if (path === '/admin/comparisons') return <AdminComparisonsPage />;
-  if (path === '/admin/reviews') return <AdminReviewsPage />;
-  if (path === '/admin/problems') return <AdminProblemsPage />;
-  if (path === '/admin/budgets') return <AdminBudgetsPage />;
-  if (path === '/admin/merchants') return <AdminMerchantsPage />;
-  if (path === '/admin/affiliate-links') return <AdminAffiliateLinksPage />;
-  if (path === '/admin/media') return <AdminMediaPage />;
-  if (path === '/admin/authors') return <AdminAuthorsPage />;
-  if (path === '/admin/subscribers') return <AdminSubscribersPage />;
-  if (path === '/admin/users') return <AdminUsersPage />;
-  if (path === '/admin/analytics') return <AdminAnalyticsPage />;
-  if (path === '/admin/seo') return <AdminSeoPage />;
-  if (path === '/admin/settings') return <AdminSettingsPage />;
-  if (path === '/admin/audit-logs') return <AdminAuditLogsPage />;
+    // Admin Other Content Types & Team Controls
+    if (path === '/admin/guides') return requirePerm('manageArticles', 'Buying Guides', <AdminGuidesPage />);
+    if (path === '/admin/comparisons') return requirePerm('manageArticles', 'Comparisons', <AdminComparisonsPage />);
+    if (path === '/admin/reviews') return requirePerm('manageArticles', 'Reviews', <AdminReviewsPage />);
+    if (path === '/admin/problems') return requirePerm('manageArticles', 'Problem Collections', <AdminProblemsPage />);
+    if (path === '/admin/budgets') return requirePerm('manageCategories', 'Budget Tiers', <AdminBudgetsPage />);
+    if (path === '/admin/merchants') return requirePerm('manageSettings', 'Merchants', <AdminMerchantsPage />);
+    if (path === '/admin/affiliate-links') return requirePerm('manageSettings', 'Affiliate Links', <AdminAffiliateLinksPage />);
+    if (path === '/admin/media') return requirePerm('manageMedia', 'Media Library', <AdminMediaPage />);
+    if (path === '/admin/authors') return requirePerm('manageAuthors', 'Authors', <AdminAuthorsPage />);
+    if (path === '/admin/subscribers') return requirePerm('viewAnalytics', 'Subscribers', <AdminSubscribersPage />);
+    if (path === '/admin/users') return requirePerm('manageTeam', 'Team & Permissions', <AdminUsersPage />);
+    if (path === '/admin/analytics') return requirePerm('viewAnalytics', 'Analytics', <AdminAnalyticsPage />);
+    if (path === '/admin/seo') return requirePerm('manageSettings', 'SEO Settings', <AdminSeoPage />);
+    if (path === '/admin/settings') return requirePerm('manageSettings', 'Site Settings', <AdminSettingsPage />);
+    if (path === '/admin/audit-logs') return requirePerm('manageTeam', 'Audit Logs', <AdminAuditLogsPage />);
 
     return <AdminDashboardPage />;
   }

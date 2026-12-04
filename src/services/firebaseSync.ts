@@ -5,7 +5,61 @@ import { products as initialProducts } from '../data/products';
 import { articles as initialArticles } from '../data/articles';
 import { categories as initialCategories } from '../data/categories';
 import { buyingGuides as initialGuides } from '../data/buyingGuides';
-import { Product, Article, Category } from '../types';
+import { Product, Article, Category, Author, TeamMember, TeamPermissions, TeamRole } from '../types';
+
+export const ROOT_OWNER_EMAIL = 'joydas.21071997@gmail.com';
+
+export const DEFAULT_PERMISSIONS_BY_ROLE: Record<TeamRole, TeamPermissions> = {
+  OWNER: {
+    manageArticles: true,
+    deleteArticles: true,
+    manageMedia: true,
+    manageCategories: true,
+    manageAuthors: true,
+    viewAnalytics: true,
+    manageSettings: true,
+    manageTeam: true,
+  },
+  ADMIN: {
+    manageArticles: true,
+    deleteArticles: true,
+    manageMedia: true,
+    manageCategories: true,
+    manageAuthors: true,
+    viewAnalytics: true,
+    manageSettings: true,
+    manageTeam: false,
+  },
+  EDITOR: {
+    manageArticles: true,
+    deleteArticles: false,
+    manageMedia: true,
+    manageCategories: true,
+    manageAuthors: true,
+    viewAnalytics: false,
+    manageSettings: false,
+    manageTeam: false,
+  },
+};
+
+export function emailToDocId(email: string): string {
+  return email.trim().toLowerCase().replace(/[^a-z0-9]/g, '_').slice(0, 128);
+}
+
+export function normalizePermissions(role: TeamRole, raw?: Partial<TeamPermissions> | null): TeamPermissions {
+  const base = DEFAULT_PERMISSIONS_BY_ROLE[role];
+  if (!raw || typeof raw !== 'object') return { ...base };
+  return {
+    manageArticles: typeof raw.manageArticles === 'boolean' ? raw.manageArticles : base.manageArticles,
+    deleteArticles: typeof raw.deleteArticles === 'boolean' ? raw.deleteArticles : base.deleteArticles,
+    manageMedia: typeof raw.manageMedia === 'boolean' ? raw.manageMedia : base.manageMedia,
+    manageCategories: typeof raw.manageCategories === 'boolean' ? raw.manageCategories : base.manageCategories,
+    manageAuthors: typeof raw.manageAuthors === 'boolean' ? raw.manageAuthors : base.manageAuthors,
+    viewAnalytics: typeof raw.viewAnalytics === 'boolean' ? raw.viewAnalytics : base.viewAnalytics,
+    manageSettings: typeof raw.manageSettings === 'boolean' ? raw.manageSettings : base.manageSettings,
+    manageTeam: role === 'OWNER' ? true : (typeof raw.manageTeam === 'boolean' ? raw.manageTeam : base.manageTeam),
+  };
+}
 
 export enum OperationType {
   CREATE = 'create',
@@ -679,4 +733,137 @@ export async function syncAllCatalogToFirestore(onProgress?: (msg: string) => vo
     categoriesCount: cCount,
     guidesCount: gCount,
   };
+}
+
+/**
+ * Editorial Authors Firestore CRUD
+ */
+export async function saveAuthorToFirestore(author: Partial<Author> & { id: string }): Promise<Author> {
+  const safeId = author.id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
+  const path = `authors/${safeId}`;
+  const nowIso = new Date().toISOString();
+  const payload: Author = {
+    id: safeId,
+    name: String(author.name || '').trim().slice(0, 120),
+    role: String(author.role || 'Editorial Contributor').trim().slice(0, 120),
+    avatar: typeof author.avatar === 'string' ? author.avatar.trim().slice(0, 1000000) : '',
+    bio: typeof author.bio === 'string' ? author.bio.trim().slice(0, 1000) : '',
+    status: 'ACTIVE',
+    createdAt: author.createdAt || nowIso,
+    updatedAt: nowIso,
+  };
+  try {
+    await setDoc(doc(db, 'authors', safeId), payload, { merge: true });
+    return payload;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteAuthorFromFirestore(id: string, nameForTombstone?: string): Promise<void> {
+  const safeId = id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
+  const path = `authors/${safeId}`;
+  try {
+    // Write a DELETED marker so bundled seed authors never reappear on reload
+    await setDoc(doc(db, 'authors', safeId), {
+      id: safeId,
+      name: String(nameForTombstone || safeId).slice(0, 120),
+      status: 'DELETED',
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function fetchAuthorsFromFirestore(): Promise<Author[]> {
+  try {
+    const snap = await getDocs(collection(db, 'authors'));
+    const list: Author[] = [];
+    snap.forEach((d) => {
+      list.push({ id: d.id, ...(d.data() as Omit<Author, 'id'>) });
+    });
+    return list;
+  } catch (err) {
+    console.warn('[Firestore] Could not list authors:', err);
+    return [];
+  }
+}
+
+/**
+ * Team Members & Permissions Firestore CRUD
+ */
+export async function saveTeamMemberToFirestore(member: TeamMember): Promise<TeamMember> {
+  const cleanEmail = member.email.trim().toLowerCase();
+  const docId = emailToDocId(cleanEmail);
+  const path = `team_members/${docId}`;
+  const nowIso = new Date().toISOString();
+  const role: TeamRole = member.role === 'OWNER' || member.role === 'ADMIN' ? member.role : 'EDITOR';
+  const payload: TeamMember = {
+    id: docId,
+    email: cleanEmail,
+    name: member.name.trim().slice(0, 100),
+    role,
+    status: member.status === 'disabled' ? 'disabled' : 'active',
+    permissions: normalizePermissions(role, member.permissions),
+    ...(member.addedBy ? { addedBy: member.addedBy.slice(0, 150) } : {}),
+    createdAt: member.createdAt || nowIso,
+    updatedAt: nowIso,
+    lastLogin: member.lastLogin ?? null,
+  };
+  try {
+    await setDoc(doc(db, 'team_members', docId), payload, { merge: true });
+    return payload;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteTeamMemberFromFirestore(id: string): Promise<void> {
+  const safeId = id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
+  const path = `team_members/${safeId}`;
+  try {
+    await deleteDoc(doc(db, 'team_members', safeId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function fetchTeamMembersFromFirestore(): Promise<TeamMember[]> {
+  if (!auth.currentUser) return [];
+  try {
+    const snap = await getDocs(collection(db, 'team_members'));
+    const list: TeamMember[] = [];
+    snap.forEach((d) => {
+      list.push({ id: d.id, ...(d.data() as Omit<TeamMember, 'id'>) });
+    });
+    return list;
+  } catch (err) {
+    console.warn('[Firestore] Could not list team members:', err);
+    return [];
+  }
+}
+
+export async function fetchTeamMemberByEmailFromFirestore(email: string): Promise<TeamMember | null> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!cleanEmail) return null;
+  const docId = emailToDocId(cleanEmail);
+  try {
+    const snap = await getDoc(doc(db, 'team_members', docId));
+    if (!snap.exists()) return null;
+    const data = snap.data() as Omit<TeamMember, 'id'>;
+    if (String(data.email || '').trim().toLowerCase() !== cleanEmail) return null;
+    const role: TeamRole = data.role === 'OWNER' || data.role === 'ADMIN' ? data.role : 'EDITOR';
+    return {
+      ...data,
+      id: snap.id,
+      email: cleanEmail,
+      role,
+      status: data.status === 'disabled' ? 'disabled' : 'active',
+      permissions: normalizePermissions(role, data.permissions),
+    };
+  } catch (err) {
+    console.warn('[Firestore] Could not fetch team member record:', err);
+    return null;
+  }
 }

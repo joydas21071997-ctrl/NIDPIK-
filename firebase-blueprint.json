@@ -162,6 +162,40 @@
         "createdAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["uid", "email", "role"]
+    },
+    "Author": {
+      "title": "Author",
+      "description": "Public editorial author byline without PII (supports optional avatar added later)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "maxLength": 120 },
+        "avatar": { "type": "string", "maxLength": 1000000 },
+        "bio": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["ACTIVE", "DELETED"] },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "name"]
+    },
+    "TeamMember": {
+      "title": "TeamMember",
+      "description": "Authorized Admin and Editor staff account with role and granular CMS permissions",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 150 },
+        "name": { "type": "string", "maxLength": 100 },
+        "role": { "type": "string", "enum": ["OWNER", "ADMIN", "EDITOR"] },
+        "status": { "type": "string", "enum": ["active", "disabled"] },
+        "permissions": { "type": "object" },
+        "addedBy": { "type": "string", "maxLength": 150 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "lastLogin": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "email", "name", "role", "status"]
     }
   },
   "firestore": {
@@ -204,6 +238,14 @@
     "/admins/{adminId}": {
       "schema": "Admin",
       "description": "Administrator role allowlist"
+    },
+    "/authors/{authorId}": {
+      "schema": "Author",
+      "description": "Public editorial authors and reviewers"
+    },
+    "/team_members/{memberId}": {
+      "schema": "TeamMember",
+      "description": "Staff allowlist with admin and editor roles and permissions"
     }
   }
 }
