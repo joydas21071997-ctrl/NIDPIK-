@@ -265,7 +265,9 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ slug }) =>
     articles: contextArticles,
     products: contextProducts,
     authors: contextAuthors,
-    isAdminAuthenticated
+    isAdminAuthenticated,
+    isLoadingData,
+    isAuthChecking
   } = useApp();
 
   const [copiedLink, setCopiedLink] = useState(false);
@@ -273,6 +275,46 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ slug }) =>
   const allArticles = contextArticles && contextArticles.length > 0 ? contextArticles : articles;
   const article = allArticles.find((a) => a.slug === slug) || getArticleBySlug(slug);
   const articleIsLive = isArticleLive(article);
+  const canViewArticle = Boolean(article && (articleIsLive || isAdminAuthenticated));
+
+  const geoSummary = article?.geoSummary?.trim() || '';
+
+  useEffect(() => {
+    if (!canViewArticle || !article) return;
+
+    const seoTitle = article.seoTitle?.trim() || `${article.title} | NIDPIK`;
+    const seoDesc = article.seoDescription?.trim() || geoSummary || article.excerpt;
+    const prevTitle = document.title;
+    document.title = seoTitle;
+
+    const setMeta = (selector: string, attr: 'name' | 'property', key: string, value: string) => {
+      let el = document.querySelector(selector) as HTMLMetaElement | null;
+      if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute(attr, key);
+        document.head.appendChild(el);
+      }
+      el.setAttribute('content', value);
+    };
+
+    setMeta('meta[name="description"]', 'name', 'description', seoDesc);
+    setMeta('meta[property="og:title"]', 'property', 'og:title', seoTitle);
+    setMeta('meta[property="og:description"]', 'property', 'og:description', seoDesc);
+    setMeta('meta[property="og:type"]', 'property', 'og:type', 'article');
+
+    return () => {
+      document.title = prevTitle;
+    };
+  }, [canViewArticle, article?.title, article?.seoTitle, article?.seoDescription, article?.excerpt, geoSummary]);
+
+  if (!canViewArticle && (isLoadingData || isAuthChecking)) {
+    return (
+      <div className="max-w-3xl mx-auto py-20 px-4 text-center space-y-3">
+        <div className="w-10 h-10 rounded-full border-2 border-blue-600 border-t-transparent animate-spin mx-auto" />
+        <p className="text-xs font-semibold text-slate-500">Loading article preview...</p>
+      </div>
+    );
+  }
 
   if (!article || (!articleIsLive && !isAdminAuthenticated)) {
     return (
@@ -298,36 +340,9 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ slug }) =>
   const author = allAuthors.find((a) => a.id === article.authorId) || getAuthorById(article.authorId);
 
   const heroImage = sanitizeImageSrc(article.image || article.coverImage, 'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=800&q=80');
-  const geoSummary = article.geoSummary?.trim() || '';
   const geoTargetQuery = article.geoTargetQuery?.trim() || '';
   const geoKeyFacts = Array.isArray(article.geoKeyFacts) ? article.geoKeyFacts.filter(Boolean) : [];
   const geoFaqs = Array.isArray(article.geoFaqs) ? article.geoFaqs.filter((f) => f?.question && f?.answer) : [];
-
-  useEffect(() => {
-    const seoTitle = article.seoTitle?.trim() || `${article.title} | NIDPIK`;
-    const seoDesc = article.seoDescription?.trim() || geoSummary || article.excerpt;
-    const prevTitle = document.title;
-    document.title = seoTitle;
-
-    const setMeta = (selector: string, attr: 'name' | 'property', key: string, value: string) => {
-      let el = document.querySelector(selector) as HTMLMetaElement | null;
-      if (!el) {
-        el = document.createElement('meta');
-        el.setAttribute(attr, key);
-        document.head.appendChild(el);
-      }
-      el.setAttribute('content', value);
-    };
-
-    setMeta('meta[name="description"]', 'name', 'description', seoDesc);
-    setMeta('meta[property="og:title"]', 'property', 'og:title', seoTitle);
-    setMeta('meta[property="og:description"]', 'property', 'og:description', seoDesc);
-    setMeta('meta[property="og:type"]', 'property', 'og:type', 'article');
-
-    return () => {
-      document.title = prevTitle;
-    };
-  }, [article.title, article.seoTitle, article.seoDescription, article.excerpt, geoSummary]);
 
   const canonicalHref =
     article.canonicalUrl?.trim() ||
@@ -664,21 +679,23 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ slug }) =>
       )}
 
       {/* TAGS */}
-      <div className="pt-5 border-t border-slate-100 flex items-center flex-wrap gap-1.5 text-xs">
-        <span className="font-semibold text-slate-400 mr-1 flex items-center gap-1">
-          <Tag className="w-3.5 h-3.5 text-slate-400" />
-          Tags:
-        </span>
-        {article.tags.map((tag) => (
-          <button
-            key={tag}
-            onClick={() => navigate('/articles')}
-            className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs transition-colors cursor-pointer"
-          >
-            #{tag}
-          </button>
-        ))}
-      </div>
+      {Array.isArray(article.tags) && article.tags.length > 0 && (
+        <div className="pt-5 border-t border-slate-100 flex items-center flex-wrap gap-1.5 text-xs">
+          <span className="font-semibold text-slate-400 mr-1 flex items-center gap-1">
+            <Tag className="w-3.5 h-3.5 text-slate-400" />
+            Tags:
+          </span>
+          {article.tags.map((tag) => (
+            <button
+              key={tag}
+              onClick={() => navigate('/articles')}
+              className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs transition-colors cursor-pointer"
+            >
+              #{tag}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* AUTHOR BIO CARD */}
       {author && (

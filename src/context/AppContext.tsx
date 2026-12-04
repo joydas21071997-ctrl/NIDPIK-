@@ -116,6 +116,7 @@ interface AppContextType {
   authors: Author[];
   settings: Record<string, any>;
   isLoadingData: boolean;
+  isAuthChecking: boolean;
   refreshPublicData: () => Promise<void>;
   updateLogoState: (logoUrl: string) => void;
 
@@ -254,6 +255,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [authors, setAuthors] = useState<Author[]>(initialAuthors);
   const [settings, setSettings] = useState<Record<string, any>>({});
   const [isLoadingData, setIsLoadingData] = useState<boolean>(true);
+  const [isAuthChecking, setIsAuthChecking] = useState<boolean>(true);
 
   // Admin Authentication State (In-memory only; never stored in Web Storage)
   const [adminToken, setAdminToken] = useState<string | null>(null);
@@ -272,6 +274,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Fetch live bootstrap data from backend database & Cloud Firestore
   const refreshPublicData = useCallback(async () => {
+    setIsLoadingData(true);
     try {
       const data = await api.public.getBootstrap().catch(() => null);
       if (data) {
@@ -378,19 +381,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setAdminUser(null);
     };
 
-    api.auth.me()
-      .then((res) => {
+    const restoreSession = async () => {
+      try {
+        const res = await api.auth.me();
         if (!cancelled && res.user) {
           const safeUser: AdminUser = {
             ...res.user,
             email: (res.user.role === 'OWNER' || res.user.id === 'owner_primary') ? 'admin@nidpik.com' : (res.user.email || 'admin@nidpik.com'),
             name: 'NIDPIK Site Administrator'
           };
+          setIsLoadingData(true);
           setAdminToken('cookie-session');
           setAdminUser(safeUser);
+          return;
         }
-      })
-      .catch(async (err) => {
+      } catch (err) {
         if (!isApiUnavailable(err)) {
           // Check Firebase Auth state even when Express returns 401 (e.g., signed in via Google)
           try {
@@ -398,6 +403,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             if (!cancelled && auth.currentUser) {
               const fbToken = await auth.currentUser.getIdToken();
               setApiAuthToken(fbToken);
+              setIsLoadingData(true);
               setAdminToken(fbToken);
               setAdminUser({
                 id: auth.currentUser.uid,
@@ -412,26 +418,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           clearSession();
           return;
         }
-        try {
-          await auth.authStateReady();
-          if (!cancelled && auth.currentUser) {
-            const fbToken = await auth.currentUser.getIdToken();
-            setApiAuthToken(fbToken);
-            setAdminToken(fbToken);
-            setAdminUser({
-              id: auth.currentUser.uid,
-              email: 'admin@nidpik.com',
-              name: 'NIDPIK Site Administrator',
-              role: 'OWNER',
-              status: 'active'
-            });
-          } else {
-            clearSession();
-          }
-        } catch {
+      }
+
+      try {
+        await auth.authStateReady();
+        if (!cancelled && auth.currentUser) {
+          const fbToken = await auth.currentUser.getIdToken();
+          setApiAuthToken(fbToken);
+          setIsLoadingData(true);
+          setAdminToken(fbToken);
+          setAdminUser({
+            id: auth.currentUser.uid,
+            email: 'admin@nidpik.com',
+            name: 'NIDPIK Site Administrator',
+            role: 'OWNER',
+            status: 'active'
+          });
+        } else {
           clearSession();
         }
-      });
+      } catch {
+        clearSession();
+      }
+    };
+
+    restoreSession().finally(() => {
+      if (!cancelled) {
+        setIsAuthChecking(false);
+      }
+    });
 
     return () => {
       cancelled = true;
@@ -701,6 +716,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         authors,
         settings,
         isLoadingData,
+        isAuthChecking,
         refreshPublicData,
         updateLogoState,
 

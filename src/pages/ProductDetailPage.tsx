@@ -49,6 +49,47 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ slug }) =>
   const product = (getProductFromContext && getProductFromContext(slug)) || staticGetProductBySlug(slug);
   const [imgError, setImgError] = useState(false);
 
+  // Price Drop Alert State
+  const [alertOpen, setAlertOpen] = useState(false);
+  const [alertEmail, setAlertEmail] = useState('');
+  const [alertTargetPrice, setAlertTargetPrice] = useState(() =>
+    product?.price ? Math.floor(product.price * 0.9) : 0
+  );
+  const [alertSubmitting, setAlertSubmitting] = useState(false);
+  const [alertMessage, setAlertMessage] = useState<string | null>(null);
+
+  // User Reviews State
+  const [reviewsList, setReviewsList] = useState<any[]>([]);
+  const [reviewStats, setReviewStats] = useState({ totalCount: 0, averageRating: 5.0 });
+  const [writeReviewOpen, setWriteReviewOpen] = useState(false);
+  const [reviewName, setReviewName] = useState('');
+  const [reviewEmail, setReviewEmail] = useState('');
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewHeadline, setReviewHeadline] = useState('');
+  const [reviewComment, setReviewComment] = useState('');
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+  const [reviewSuccessMsg, setReviewSuccessMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (product?.price) {
+      setAlertTargetPrice(Math.floor(product.price * 0.9));
+    }
+  }, [product?.id, product?.price]);
+
+  useEffect(() => {
+    if (product?.id) {
+      api.products
+        .getUserReviews(product.id)
+        .then((res) => {
+          if (res && res.reviews) {
+            setReviewsList(res.reviews);
+            setReviewStats({ totalCount: res.totalCount, averageRating: res.averageRating });
+          }
+        })
+        .catch(() => {});
+    }
+  }, [product?.id]);
+
   if (!product) {
     return (
       <div className="max-w-4xl mx-auto py-20 px-4 text-center">
@@ -72,39 +113,6 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ slug }) =>
   const discountPercent = product.oldPrice
     ? Math.round(((product.oldPrice - product.price) / product.oldPrice) * 100)
     : null;
-
-  // Price Drop Alert State
-  const [alertOpen, setAlertOpen] = useState(false);
-  const [alertEmail, setAlertEmail] = useState('');
-  const [alertTargetPrice, setAlertTargetPrice] = useState(Math.floor(product.price * 0.9));
-  const [alertSubmitting, setAlertSubmitting] = useState(false);
-  const [alertMessage, setAlertMessage] = useState<string | null>(null);
-
-  // User Reviews State
-  const [reviewsList, setReviewsList] = useState<any[]>([]);
-  const [reviewStats, setReviewStats] = useState({ totalCount: 0, averageRating: 5.0 });
-  const [writeReviewOpen, setWriteReviewOpen] = useState(false);
-  const [reviewName, setReviewName] = useState('');
-  const [reviewEmail, setReviewEmail] = useState('');
-  const [reviewRating, setReviewRating] = useState(5);
-  const [reviewHeadline, setReviewHeadline] = useState('');
-  const [reviewComment, setReviewComment] = useState('');
-  const [reviewSubmitting, setReviewSubmitting] = useState(false);
-  const [reviewSuccessMsg, setReviewSuccessMsg] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (product?.id) {
-      api.products
-        .getUserReviews(product.id)
-        .then((res) => {
-          if (res && res.reviews) {
-            setReviewsList(res.reviews);
-            setReviewStats({ totalCount: res.totalCount, averageRating: res.averageRating });
-          }
-        })
-        .catch(() => {});
-    }
-  }, [product?.id]);
 
   const handlePriceAlertSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
