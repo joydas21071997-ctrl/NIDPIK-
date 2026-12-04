@@ -4,8 +4,64 @@ import { articles, getArticleBySlug, getAuthorById, getProductBySlug } from '../
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { DisclosureBox } from '../components/DisclosureBox';
 import { ProductCard } from '../components/ProductCard';
-import { safeOpenExternal, sanitizeImageSrc } from '../utils/url';
-import { FileText, ArrowRight, ArrowLeft, Tag, Calendar, Search, Clock, RotateCcw, Share2, Check, Copy, MessageCircle, Twitter, CheckCircle2, Sparkles, HelpCircle } from 'lucide-react';
+import { safeOpenExternal, sanitizeImageSrc, sanitizeExternalUrl } from '../utils/url';
+import { FileText, ArrowRight, ArrowLeft, Tag, Search, Clock, RotateCcw, Check, Copy, MessageCircle, Twitter, CheckCircle2, Sparkles, HelpCircle } from 'lucide-react';
+
+function renderInlineMarkdown(text: string): React.ReactNode[] {
+  const tokens: React.ReactNode[] = [];
+  const pattern = /(\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let keyIdx = 0;
+
+  while ((match = pattern.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      tokens.push(text.slice(lastIndex, match.index));
+    }
+    const seg = match[0];
+    if (seg.startsWith('**') && seg.endsWith('**')) {
+      tokens.push(
+        <strong key={keyIdx++} className="font-bold text-slate-900">
+          {seg.slice(2, -2)}
+        </strong>
+      );
+    } else if (seg.startsWith('*') && seg.endsWith('*')) {
+      tokens.push(
+        <em key={keyIdx++} className="italic">
+          {seg.slice(1, -1)}
+        </em>
+      );
+    } else if (seg.startsWith('[')) {
+      const linkMatch = seg.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+      if (linkMatch) {
+        const safeUrl = sanitizeExternalUrl(linkMatch[2]);
+        if (safeUrl) {
+          tokens.push(
+            <a
+              key={keyIdx++}
+              href={safeUrl}
+              target="_blank"
+              rel="noopener noreferrer nofollow"
+              className="text-blue-600 hover:underline font-semibold"
+            >
+              {linkMatch[1]}
+            </a>
+          );
+        } else {
+          tokens.push(linkMatch[1]);
+        }
+      } else {
+        tokens.push(seg);
+      }
+    }
+    lastIndex = pattern.lastIndex;
+  }
+
+  if (lastIndex < text.length) {
+    tokens.push(text.slice(lastIndex));
+  }
+  return tokens;
+}
 
 export const ArticlesPage: React.FC = () => {
   const { navigate, articles: contextArticles } = useApp();
@@ -594,12 +650,62 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ slug }) =>
       {/* ARTICLE BODY PROSE */}
       <article className="space-y-4 sm:space-y-5 text-slate-800 text-[15px] sm:text-base leading-relaxed sm:leading-7">
         {articleParagraphs.map((paragraph, index) => {
+          const trimmed = paragraph.trim();
+
+          const imgMatch = trimmed.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+          if (imgMatch) {
+            const safeImg = sanitizeImageSrc(imgMatch[2], '');
+            if (!safeImg) return null;
+            return (
+              <figure key={index} className="my-4 rounded-2xl overflow-hidden border border-slate-200 bg-slate-50">
+                <img
+                  src={safeImg}
+                  alt={imgMatch[1] || article.title}
+                  loading="lazy"
+                  className="w-full max-h-[480px] object-contain mx-auto"
+                />
+                {imgMatch[1] && (
+                  <figcaption className="px-4 py-2 text-xs text-slate-500 text-center border-t border-slate-100">
+                    {imgMatch[1]}
+                  </figcaption>
+                )}
+              </figure>
+            );
+          }
+
+          if (trimmed.startsWith('### ')) {
+            return (
+              <h3 key={index} className="text-base sm:text-lg font-bold text-slate-900 pt-2">
+                {renderInlineMarkdown(trimmed.slice(4))}
+              </h3>
+            );
+          }
+
+          if (trimmed.startsWith('## ')) {
+            return (
+              <h2 key={index} className="text-lg sm:text-2xl font-extrabold text-slate-900 pt-3">
+                {renderInlineMarkdown(trimmed.slice(3))}
+              </h2>
+            );
+          }
+
+          if (trimmed.startsWith('> ')) {
+            return (
+              <blockquote
+                key={index}
+                className="pl-4 border-l-4 border-blue-500 bg-slate-50 py-3 pr-4 rounded-r-xl text-slate-700 italic text-sm sm:text-base"
+              >
+                {renderInlineMarkdown(trimmed.slice(2))}
+              </blockquote>
+            );
+          }
+
           // If paragraph begins with check/tip/step, style as a callout card
           const isCallout =
-            paragraph.startsWith('Check #') ||
-            paragraph.startsWith('Critical tip:') ||
-            paragraph.startsWith('Tip:') ||
-            paragraph.startsWith('Pro Tip:');
+            trimmed.startsWith('Check #') ||
+            trimmed.startsWith('Critical tip:') ||
+            trimmed.startsWith('Tip:') ||
+            trimmed.startsWith('Pro Tip:');
 
           if (isCallout) {
             return (
@@ -609,7 +715,7 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ slug }) =>
               >
                 <div className="flex items-start gap-2.5">
                   <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
-                  <div>{paragraph}</div>
+                  <div>{renderInlineMarkdown(trimmed)}</div>
                 </div>
               </div>
             );
@@ -617,7 +723,7 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ slug }) =>
 
           return (
             <p key={index} className="text-slate-700 leading-relaxed sm:leading-7">
-              {paragraph}
+              {renderInlineMarkdown(paragraph)}
             </p>
           );
         })}

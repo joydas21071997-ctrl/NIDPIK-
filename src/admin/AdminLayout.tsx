@@ -41,8 +41,9 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   subtitle,
   actions
 }) => {
-  const { currentPath, navigate, adminUser, logoutAdmin, isAdminAuthenticated } = useApp();
+  const { currentPath, navigate, adminUser, logoutAdmin, isAdminAuthenticated, isFirebaseCloudConnected, connectFirebaseCloud } = useApp();
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [connectingCloud, setConnectingCloud] = useState(false);
 
   // If not authenticated, redirect to login
   React.useEffect(() => {
@@ -58,6 +59,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   const navItems: Array<{ label: string; path: string; icon: any; roles?: string[] }> = [
     { label: 'Dashboard', path: '/admin', icon: LayoutDashboard },
     { label: 'Blog Articles', path: '/admin/articles', icon: FileText },
+    { label: 'Media Library', path: '/admin/media', icon: ImageIcon },
     { label: 'Categories', path: '/admin/categories', icon: Layers },
     { label: 'Subscribers', path: '/admin/subscribers', icon: Mail },
     { label: 'Analytics', path: '/admin/analytics', icon: BarChart3 },
@@ -133,6 +135,34 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             }`}>
               {adminUser?.role}
             </span>
+          </div>
+
+          <div className="pt-1">
+            {isFirebaseCloudConnected ? (
+              <div className="px-2.5 py-1.5 rounded-lg bg-emerald-950/60 border border-emerald-700/40 text-emerald-300 text-[10px] font-semibold flex items-center justify-between">
+                <span>Cloud DB Connected</span>
+                <span className="w-2 h-2 rounded-full bg-emerald-400" />
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={connectingCloud}
+                onClick={async () => {
+                  setConnectingCloud(true);
+                  try {
+                    await connectFirebaseCloud();
+                  } catch {
+                    // Handled smoothly inside editor banners if popup closed
+                  } finally {
+                    setConnectingCloud(false);
+                  }
+                }}
+                className="w-full px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 text-[10px] font-bold flex items-center justify-between cursor-pointer transition-colors disabled:opacity-50"
+              >
+                <span>{connectingCloud ? 'Connecting...' : 'Connect Firebase Cloud'}</span>
+                <span className="w-2 h-2 rounded-full bg-amber-400" />
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-2 pt-2 border-t border-slate-800 text-xs">

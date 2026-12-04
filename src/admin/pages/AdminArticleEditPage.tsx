@@ -14,16 +14,35 @@ import {
   Trash2,
   Bot,
   HelpCircle,
-  Check
+  Check,
+  Upload,
+  Image as ImageIcon,
+  Cloud
 } from 'lucide-react';
-import { saveArticleToFirestore } from '../../services/firebaseSync';
+import {
+  saveArticleToFirestore,
+  uploadMediaToCloud,
+  formatFirestoreErrorForUser
+} from '../../services/firebaseSync';
+import { sanitizeImageSrc } from '../../utils/url';
 
 interface Props {
   articleId?: string;
 }
 
 export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
-  const { navigate, refreshPublicData, products, authors, categories, articles, getArticleBySlug } = useApp();
+  const {
+    navigate,
+    refreshPublicData,
+    products,
+    authors,
+    categories,
+    articles,
+    getArticleBySlug,
+    isFirebaseCloudConnected,
+    firebaseCloudEmail,
+    connectFirebaseCloud
+  } = useApp();
   const isNew = !articleId || articleId === 'new';
 
   const [loading, setLoading] = useState(!isNew);
@@ -58,6 +77,9 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
   const [newGeoFact, setNewGeoFact] = useState('');
   const [newFaqQuestion, setNewFaqQuestion] = useState('');
   const [newFaqAnswer, setNewFaqAnswer] = useState('');
+  const [uploadingCover, setUploadingCover] = useState(false);
+  const [uploadingBodyImg, setUploadingBodyImg] = useState(false);
+  const [connectingCloud, setConnectingCloud] = useState(false);
 
   useEffect(() => {
     if (!isNew && articleId) {
@@ -147,11 +169,76 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
     }, 50);
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
+  const uploadImageFile = async (file: File): Promise<string> => {
+    try {
+      const serverRes = await api.media.upload(file);
+      if (serverRes && typeof serverRes.url === 'string' && serverRes.url) {
+        return serverRes.url;
+      }
+    } catch {
+      // Fallback to Firebase Cloud / Data URL upload when Express session is unavailable
+    }
+    const cloudRes = await uploadMediaToCloud(file);
+    return cloudRes.url;
+  };
+
+  const handleCoverImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
     setError(null);
     setSuccessMsg(null);
+    setUploadingCover(true);
+    try {
+      const uploadedUrl = await uploadImageFile(file);
+      setFormData((prev) => ({
+        ...prev,
+        coverImage: uploadedUrl,
+        ogImage: prev.ogImage || uploadedUrl
+      }));
+      setSuccessMsg('Cover image uploaded and attached!');
+    } catch (err: any) {
+      setError(err?.message || 'Cover image upload failed. Use PNG, JPG, WebP, or GIF (max 5MB).');
+    } finally {
+      setUploadingCover(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleBodyImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    setSuccessMsg(null);
+    setUploadingBodyImg(true);
+    try {
+      const uploadedUrl = await uploadImageFile(file);
+      const altText = file.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ') || 'Article image';
+      insertFormatting(`\n\n![${altText}](${uploadedUrl})\n\n`, '');
+      setSuccessMsg('Image uploaded and inserted into article body!');
+    } catch (err: any) {
+      setError(err?.message || 'Image upload failed. Use PNG, JPG, WebP, or GIF (max 5MB).');
+    } finally {
+      setUploadingBodyImg(false);
+      e.target.value = '';
+    }
+  };
+
+  const executeSave = async (overrideStatus?: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED') => {
+    setError(null);
+    setSuccessMsg(null);
+
+    if (!formData.title.trim()) {
+      setError('অনুগ্রহ করে প্রথমে Article Headline (শিরোনাম) লিখুন, তারপর Save Draft বা Publish দিন।');
+      setActiveTab('content');
+      return;
+    }
+
+    const effectiveStatus = overrideStatus || formData.status;
+    if (overrideStatus && overrideStatus !== formData.status) {
+      setFormData((prev) => ({ ...prev, status: overrideStatus }));
+    }
+
+    setSaving(true);
 
     try {
       const selectedAuthor = authors.find(a => a.id === formData.authorId) || authors[0];
@@ -178,6 +265,7 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
 
       const payload = {
         ...formData,
+        status: effectiveStatus,
         id: targetId,
         slug: cleanSlug,
         categorySlug,
@@ -198,10 +286,10 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
 
       if (isNew) {
         await api.articles.create(payload).catch(() => null);
-        setSuccessMsg(formData.status === 'PUBLISHED' ? 'Article published to Cloud Firestore!' : 'Draft saved to Cloud Firestore!');
+        setSuccessMsg(effectiveStatus === 'PUBLISHED' ? 'Article published to Cloud Firestore!' : 'Draft saved to Cloud Firestore!');
       } else {
         await api.articles.update(targetId, payload).catch(() => null);
-        setSuccessMsg(formData.status === 'PUBLISHED' ? 'Article updated and published to Cloud Firestore!' : 'Draft updated in Cloud Firestore!');
+        setSuccessMsg(effectiveStatus === 'PUBLISHED' ? 'Article updated and published to Cloud Firestore!' : 'Draft updated in Cloud Firestore!');
       }
 
       await refreshPublicData();
@@ -210,10 +298,15 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
         setTimeout(() => navigate(`/admin/articles/${targetId}`), 800);
       }
     } catch (err: any) {
-      setError(err.message || 'Failed to save article');
+      setError(formatFirestoreErrorForUser(err, 'Failed to save article'));
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await executeSave();
   };
 
   if (loading) {
@@ -253,7 +346,7 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
 
           <button
             type="button"
-            onClick={handleSave}
+            onClick={() => executeSave('DRAFT')}
             disabled={saving}
             className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
           >
@@ -263,13 +356,7 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
 
           <button
             type="button"
-            onClick={async () => {
-              setFormData(prev => ({ ...prev, status: 'PUBLISHED' }));
-              setTimeout(() => {
-                const formEl = document.querySelector('form');
-                if (formEl) formEl.requestSubmit();
-              }, 50);
-            }}
+            onClick={() => executeSave('PUBLISHED')}
             disabled={saving}
             className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
           >
@@ -279,7 +366,48 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
       }
     >
       <form onSubmit={handleSave} className="space-y-6">
-        
+
+        {/* FIREBASE CLOUD AUTH BANNER */}
+        {!isFirebaseCloudConnected ? (
+          <div className="p-4 bg-amber-50 border border-amber-300 rounded-2xl text-amber-950 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <Cloud className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
+              <div className="space-y-0.5">
+                <p className="font-bold">Firebase Cloud কানেক্ট করা নেই (তাই ড্রাফট/পাবলিশ করার সময় Permission Error আসতে পারে)</p>
+                <p className="text-[11px] text-amber-800">
+                  ড্রাফট বা আর্টিকেল ডাটাবেসে সেভ করতে আপনার লেখা ঠিক রেখেই নিচের বাটনে ক্লিক করে Google দিয়ে Firebase Cloud কানেক্ট করুন।
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={connectingCloud}
+              onClick={async () => {
+                setConnectingCloud(true);
+                setError(null);
+                try {
+                  await connectFirebaseCloud();
+                  setSuccessMsg('Firebase Cloud সফলভাবে কানেক্ট হয়েছে! এবার Save Draft বা Save & Publish দিন।');
+                } catch (err: any) {
+                  setError(err?.message || 'Google দিয়ে Firebase Cloud কানেক্ট করা যায়নি।');
+                } finally {
+                  setConnectingCloud(false);
+                }
+              }}
+              className="px-3.5 py-2 bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs rounded-xl shrink-0 cursor-pointer disabled:opacity-50"
+            >
+              {connectingCloud ? 'Connecting...' : 'Connect Firebase Cloud (Google)'}
+            </button>
+          </div>
+        ) : (
+          <div className="px-3.5 py-2 bg-emerald-50/70 border border-emerald-200 rounded-xl text-emerald-800 text-[11px] flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 font-semibold">
+              <CheckCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              Firebase Cloud Connected ({firebaseCloudEmail || 'Verified Admin'})
+            </span>
+          </div>
+        )}
+
         {/* MESSAGES */}
         {error && (
           <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl text-rose-700 text-xs flex items-center gap-2">
@@ -357,15 +485,36 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
               </div>
 
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">Cover Image URL *</label>
-                <input
-                  type="url"
-                  required
-                  value={formData.coverImage}
-                  onChange={(e) => setFormData({ ...formData, coverImage: e.target.value })}
-                  placeholder="https://images.unsplash.com/..."
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:bg-white focus:outline-none focus:border-blue-500"
-                />
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-bold text-slate-700">Cover Image (URL বা সরাসরি আপলোড)</label>
+                  <label className="text-[11px] font-bold text-blue-600 hover:underline flex items-center gap-1 cursor-pointer">
+                    <Upload className="w-3 h-3" />
+                    <span>{uploadingCover ? 'Uploading...' : 'Upload from Device'}</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/gif"
+                      disabled={uploadingCover}
+                      onChange={handleCoverImageUpload}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={formData.coverImage}
+                    onChange={(e) => setFormData({ ...formData, coverImage: e.target.value })}
+                    placeholder="https://... বা Upload from Device বাটনে ক্লিক করুন"
+                    className="flex-1 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:bg-white focus:outline-none focus:border-blue-500"
+                  />
+                  {formData.coverImage && (
+                    <img
+                      src={sanitizeImageSrc(formData.coverImage, '')}
+                      alt="Cover preview"
+                      className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-100"
+                    />
+                  )}
+                </div>
               </div>
             </div>
 
@@ -455,15 +604,28 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
                 >
                   🔗 Link
                 </button>
+                <label
+                  className="px-2.5 py-1 bg-white hover:bg-blue-50 hover:text-blue-600 border border-slate-200 rounded-md font-semibold transition-colors cursor-pointer flex items-center gap-1"
+                  title="Upload and insert image inside article"
+                >
+                  <ImageIcon className="w-3.5 h-3.5 text-blue-600" />
+                  <span>{uploadingBodyImg ? 'Uploading...' : 'Insert Image'}</span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    disabled={uploadingBodyImg}
+                    onChange={handleBodyImageUpload}
+                    className="hidden"
+                  />
+                </label>
               </div>
 
               <textarea
                 id="article-body-textarea"
                 rows={16}
-                required
                 value={formData.content}
                 onChange={(e) => setFormData({ ...formData, content: e.target.value })}
-                placeholder="Write or paste your article content here (supports markdown, bold, headings, and Pro Tip callouts)..."
+                placeholder="Write or paste your article content here (supports markdown, bold, headings, images, and Pro Tip callouts)..."
                 className="w-full p-4 bg-slate-50 border-x border-b border-slate-200 rounded-b-2xl text-xs font-mono leading-relaxed focus:bg-white focus:outline-none focus:border-blue-500"
               />
             </div>

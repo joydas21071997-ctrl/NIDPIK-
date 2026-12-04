@@ -19,6 +19,7 @@ import {
   firebaseAdminLogout
 } from '../services/adminAuth';
 import { db, auth } from '../firebase/config';
+import { onAuthStateChanged } from 'firebase/auth';
 import { collection, getDocs } from 'firebase/firestore';
 
 // Initial fallback datasets for zero-latency initial paint
@@ -138,8 +139,11 @@ interface AppContextType {
   adminUser: AdminUser | null;
   adminToken: string | null;
   isAdminAuthenticated: boolean;
+  isFirebaseCloudConnected: boolean;
+  firebaseCloudEmail: string | null;
   loginAdmin: (credentials: { email: string; password: string }) => Promise<void>;
   loginAdminWithGoogle: () => Promise<void>;
+  connectFirebaseCloud: () => Promise<void>;
   logoutAdmin: () => Promise<void>;
   hasRole: (allowedRoles: Array<'OWNER' | 'ADMIN' | 'EDITOR'>) => boolean;
 }
@@ -254,6 +258,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Admin Authentication State (In-memory only; never stored in Web Storage)
   const [adminToken, setAdminToken] = useState<string | null>(null);
   const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
+  const [isFirebaseCloudConnected, setIsFirebaseCloudConnected] = useState<boolean>(false);
+  const [firebaseCloudEmail, setFirebaseCloudEmail] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -428,6 +434,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, []);
 
+  // Track live Firebase Auth connection for Firestore writes
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (fbUser) => {
+      setIsFirebaseCloudConnected(Boolean(fbUser && fbUser.emailVerified));
+      setFirebaseCloudEmail(fbUser?.email || null);
+    });
+    return () => unsubscribe();
+  }, []);
+
   // Sync route with browser history
   useEffect(() => {
     const handlePopState = () => {
@@ -581,6 +596,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const res = await api.auth.login(credentials);
       if (res && typeof res.token === 'string' && res.token && res.user) {
         applyAdminSession(res.token, res.user);
+        // Also attempt Firebase Auth sign-in silently if password auth exists
+        await firebaseAdminLogin(credentials.email, credentials.password).catch(() => null);
         return;
       }
       const malformed = new Error('Malformed login response from backend') as Error & {
@@ -602,6 +619,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const loginAdminWithGoogle = async () => {
     const { token, user } = await firebaseAdminGoogleLogin();
     applyAdminSession(token, user as AdminUser);
+  };
+
+  const connectFirebaseCloud = async () => {
+    const { token, user } = await firebaseAdminGoogleLogin();
+    // Preserve active Express cookie/session token if already authenticated on Express;
+    // otherwise establish the Firebase Admin session cleanly.
+    if (!adminToken || !adminUser) {
+      applyAdminSession(token, user as AdminUser);
+    }
   };
 
   const logoutAdmin = async () => {
@@ -694,8 +720,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         adminUser,
         adminToken,
         isAdminAuthenticated: Boolean(adminToken && adminUser),
+        isFirebaseCloudConnected,
+        firebaseCloudEmail,
         loginAdmin,
         loginAdminWithGoogle,
+        connectFirebaseCloud,
         logoutAdmin,
         hasRole
       }}
