@@ -616,7 +616,7 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ slug }) =>
       )}
 
       {/* TABLE OF CONTENTS */}
-      <TableOfContents content={article.content} />
+      <TableOfContents content={article.content} articleTitle={article.title} />
 
       {/* ARTICLE BODY PROSE */}
       <article className="w-full max-w-full min-w-0 overflow-x-clip">

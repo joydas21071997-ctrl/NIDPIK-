@@ -1334,7 +1334,7 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
                 />
               </div>
             )}
-            <TableOfContents content={formData.content} />
+            <TableOfContents content={formData.content} articleTitle={formData.title} />
             <div className="border-t border-slate-100 pt-6">
               <ArticleContentRenderer content={formData.content} />
             </div>

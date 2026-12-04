@@ -49,6 +49,13 @@
   min-width: 0;
 }
 
+.nidpik-article-prose h1,
+.nidpik-article-prose h2,
+.nidpik-article-prose h3,
+.nidpik-article-prose h4 {
+  scroll-margin-top: 5.25rem;
+}
+
 .nidpik-article-prose h1 {
   font-size: 1.55rem;
   font-weight: 800;

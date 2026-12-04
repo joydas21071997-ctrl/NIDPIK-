@@ -672,7 +672,16 @@ export function extractArticlePlainText(raw: string | string[] | undefined | nul
 export interface TocItem {
   id: string;
   text: string;
-  level: 1 | 2 | 3;
+  level: 1 | 2 | 3 | 4;
+}
+
+export interface TocTreeNode {
+  id: string;
+  text: string;
+  level: 1 | 2 | 3 | 4;
+  numberLabel: string;
+  isMainHeading?: boolean;
+  children: TocTreeNode[];
 }
 
 export function createHeadingIdAssigner(): (rawText: string) => string {
@@ -696,7 +705,7 @@ export function createHeadingIdAssigner(): (rawText: string) => string {
 }
 
 /**
- * Extracts a structured Table of Contents from HTML or Markdown article content.
+ * Extracts a structured flat list of headings (h1-h4) from HTML or Markdown article content.
  */
 export function extractTableOfContents(raw: string | string[] | undefined | null): TocItem[] {
   const safeHtml = renderArticleToSafeHtml(raw);
@@ -706,11 +715,12 @@ export function extractTableOfContents(raw: string | string[] | undefined | null
   const assignId = createHeadingIdAssigner();
   const items: TocItem[] = [];
 
-  doc.body.querySelectorAll('h1, h2, h3').forEach((el) => {
+  doc.body.querySelectorAll('h1, h2, h3, h4').forEach((el) => {
     const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
     if (!text) return;
     const tag = el.tagName.toLowerCase();
-    const level: 1 | 2 | 3 = tag === 'h1' ? 1 : tag === 'h2' ? 2 : 3;
+    const level: 1 | 2 | 3 | 4 =
+      tag === 'h1' ? 1 : tag === 'h2' ? 2 : tag === 'h3' ? 3 : 4;
     items.push({
       id: assignId(text),
       text,
@@ -719,6 +729,100 @@ export function extractTableOfContents(raw: string | string[] | undefined | null
   });
 
   return items;
+}
+
+/**
+ * Builds a hierarchical Table of Contents tree with accurate decimal numbering:
+ * - If a single leading H1 acts as the document's main title alongside H2/H3 sections,
+ *   H2 headings start cleanly at 1., 2., 3. and H3 subsections nest as 3.1, 3.2 (and H4 as 3.1.1).
+ * - Duplicate main H1 matching articleTitle is omitted to avoid repeating the page headline.
+ */
+export function extractTableOfContentsTree(
+  raw: string | string[] | undefined | null,
+  articleTitle?: string
+): TocTreeNode[] {
+  const items = extractTableOfContents(raw);
+  if (items.length === 0) return [];
+
+  const h1Items = items.filter((item) => item.level === 1);
+  const sectionCandidates = items.filter((item) => item.level > 1);
+
+  const hasSingleLeadingMainH1 =
+    h1Items.length === 1 &&
+    items[0].level === 1 &&
+    sectionCandidates.length > 0;
+
+  const normalizedPageTitle = (articleTitle || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const roots: TocTreeNode[] = [];
+
+  let workingItems = items;
+  if (hasSingleLeadingMainH1) {
+    const mainH1 = items[0];
+    workingItems = items.slice(1);
+    const matchesPageTitle =
+      Boolean(normalizedPageTitle) &&
+      mainH1.text.replace(/\s+/g, ' ').trim().toLowerCase() === normalizedPageTitle;
+
+    if (!matchesPageTitle) {
+      roots.push({
+        id: mainH1.id,
+        text: mainH1.text,
+        level: 1,
+        numberLabel: '',
+        isMainHeading: true,
+        children: []
+      });
+    }
+  }
+
+  if (workingItems.length === 0) return roots;
+
+  const minLevel = Math.min(...workingItems.map((i) => i.level));
+  let topCount = 0;
+  let currentTop: TocTreeNode | null = null;
+  let currentSub: TocTreeNode | null = null;
+
+  for (const item of workingItems) {
+    const relDepth = Math.max(0, item.level - minLevel);
+
+    if (relDepth === 0 || !currentTop) {
+      topCount += 1;
+      const topNode: TocTreeNode = {
+        id: item.id,
+        text: item.text,
+        level: item.level,
+        numberLabel: `${topCount}.`,
+        children: []
+      };
+      roots.push(topNode);
+      currentTop = topNode;
+      currentSub = null;
+    } else if (relDepth === 1 || !currentSub) {
+      const subIndex = currentTop.children.length + 1;
+      const topPrefix = currentTop.numberLabel.replace(/\.$/, '');
+      const subNode: TocTreeNode = {
+        id: item.id,
+        text: item.text,
+        level: item.level,
+        numberLabel: `${topPrefix}.${subIndex}`,
+        children: []
+      };
+      currentTop.children.push(subNode);
+      currentSub = subNode;
+    } else {
+      const deepIndex = currentSub.children.length + 1;
+      const deepNode: TocTreeNode = {
+        id: item.id,
+        text: item.text,
+        level: item.level,
+        numberLabel: `${currentSub.numberLabel}.${deepIndex}`,
+        children: []
+      };
+      currentSub.children.push(deepNode);
+    }
+  }
+
+  return roots;
 }
 
 export function analyzeArticleContentSignals(raw: string | string[] | undefined | null) {
