@@ -2,16 +2,20 @@ import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { AdminLayout } from '../AdminLayout';
 import { useApp } from '../../context/AppContext';
 import { api } from '../../services/api';
+import { auth } from '../../firebase/config';
 import {
   saveArticleToFirestore,
   bulkScheduleArticlesInFirestore,
   autoPublishDueScheduledArticlesInFirestore,
   deleteArticleFromFirestore,
+  cleanupLegacyDemoArticlesInFirestore,
   fetchAllArticlesFromFirestore,
   formatFirestoreErrorForUser
 } from '../../services/firebaseSync';
 import {
   getEffectiveArticleStatus,
+  getArticlePublishMs,
+  isArticleExcluded,
   getTomorrowDateStr,
   buildConsecutiveScheduleSlots,
   formatScheduledDisplay
@@ -44,7 +48,7 @@ interface AdminArticlesPageProps {
 }
 
 export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({ initialFilter = 'ALL' }) => {
-  const { navigate, refreshPublicData, articles: appArticles, isFirebaseCloudConnected } = useApp();
+  const { navigate, refreshPublicData, articles: appArticles, isFirebaseCloudConnected, hasPermission } = useApp();
   const [cloudArticles, setCloudArticles] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -80,13 +84,42 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({ initialFil
         api.articles.getAll('ALL').catch(() => [])
       ]);
 
+      const deletedSet = new Set<string>();
       const merged = new Map<string, any>();
-      (appArticles || []).forEach((a) => merged.set(a.id, a));
-      (Array.isArray(firestoreItems) ? firestoreItems : []).forEach((a: any) => merged.set(a.id, a));
-      (Array.isArray(apiItems) ? apiItems : []).forEach((a: any) => merged.set(a.id, a));
 
-      const mergedList = Array.from(merged.values());
+      (appArticles || []).forEach((a) => {
+        if (isArticleExcluded(a)) {
+          if (a?.id) deletedSet.add(a.id);
+        } else {
+          merged.set(a.id, a);
+        }
+      });
+
+      (Array.isArray(firestoreItems) ? firestoreItems : []).forEach((a: any) => {
+        if (isArticleExcluded(a)) {
+          if (a?.id) deletedSet.add(a.id);
+          merged.delete(a?.id);
+        } else {
+          merged.set(a.id, a);
+        }
+      });
+
+      (Array.isArray(apiItems) ? apiItems : []).forEach((a: any) => {
+        if (isArticleExcluded(a)) {
+          if (a?.id) deletedSet.add(a.id);
+          merged.delete(a?.id);
+        } else if (!deletedSet.has(a.id)) {
+          merged.set(a.id, a);
+        }
+      });
+
+      const mergedList = Array.from(merged.values()).filter((a) => !deletedSet.has(a.id) && !isArticleExcluded(a));
       setCloudArticles(mergedList);
+
+      // Silently clean up any legacy non-kitchen demo docs in Firestore if previously synced
+      if ((isFirebaseCloudConnected || auth.currentUser) && hasPermission('deleteArticles') && Array.isArray(firestoreItems)) {
+        cleanupLegacyDemoArticlesInFirestore(firestoreItems).catch(() => {});
+      }
 
       // Auto-promote any scheduled posts whose publish date & time has arrived
       const duePosts = mergedList.filter(
@@ -106,7 +139,7 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({ initialFil
     } finally {
       setLoading(false);
     }
-  }, [appArticles]);
+  }, [appArticles, isFirebaseCloudConnected, hasPermission]);
 
   useEffect(() => {
     loadArticles();
@@ -114,25 +147,33 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({ initialFil
 
   const sortedArticles = useMemo(() => {
     const map = new Map<string, any>();
-    (appArticles || []).forEach((a) => map.set(a.id, a));
-    cloudArticles.forEach((a) => map.set(a.id, a));
-    return Array.from(map.values()).sort((a, b) => {
-      const effA = getEffectiveArticleStatus(a);
-      const effB = getEffectiveArticleStatus(b);
-
-      // In Scheduled tab, sort chronologically ascending by scheduledAt (earliest upcoming first)
-      if (statusFilter === 'SCHEDULED' && effA === 'SCHEDULED' && effB === 'SCHEDULED') {
-        return String(a.scheduledAt || '').localeCompare(String(b.scheduledAt || ''));
-      }
-
-      const priority = (s: string) => (s === 'DRAFT' ? 3 : s === 'SCHEDULED' ? 2 : 1);
-      const pDiff = priority(effB) - priority(effA);
-      if (pDiff !== 0) return pDiff;
-
-      const dateA = String(a.updatedAt || a.publishedAt || '');
-      const dateB = String(b.updatedAt || b.publishedAt || '');
-      return dateB.localeCompare(dateA);
+    (appArticles || []).forEach((a) => {
+      if (!isArticleExcluded(a)) map.set(a.id, a);
     });
+    cloudArticles.forEach((a) => {
+      if (isArticleExcluded(a)) {
+        map.delete(a.id);
+      } else {
+        map.set(a.id, a);
+      }
+    });
+    return Array.from(map.values())
+      .filter((a) => !isArticleExcluded(a))
+      .sort((a, b) => {
+        const effA = getEffectiveArticleStatus(a);
+        const effB = getEffectiveArticleStatus(b);
+
+        // In Scheduled tab, sort chronologically ascending by scheduledAt (earliest upcoming first)
+        if (statusFilter === 'SCHEDULED' && effA === 'SCHEDULED' && effB === 'SCHEDULED') {
+          return String(a.scheduledAt || '').localeCompare(String(b.scheduledAt || ''));
+        }
+
+        const priority = (s: string) => (s === 'DRAFT' ? 3 : s === 'SCHEDULED' ? 2 : 1);
+        const pDiff = priority(effB) - priority(effA);
+        if (pDiff !== 0) return pDiff;
+
+        return getArticlePublishMs(b) - getArticlePublishMs(a);
+      });
   }, [appArticles, cloudArticles, statusFilter]);
 
   const counts = useMemo(() => {
@@ -321,14 +362,18 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({ initialFil
 
   const handleDelete = async (id: string) => {
     setError(null);
+    const target = sortedArticles.find((a) => a.id === id);
     try {
-      if (isFirebaseCloudConnected) {
-        await deleteArticleFromFirestore(id);
+      if (isFirebaseCloudConnected || auth.currentUser) {
+        await deleteArticleFromFirestore(id, target?.title);
       }
-      await api.articles.delete(id).catch(() => {});
+      await api.articles.delete(id).catch((apiErr) => {
+        if (!auth.currentUser && !isFirebaseCloudConnected) throw apiErr;
+      });
       setCloudArticles((prev) => prev.filter((a) => a.id !== id));
       setSelectedIds((prev) => prev.filter((sid) => sid !== id));
       setPendingDeleteId(null);
+      setSuccessMsg(`"${target?.title || 'Article'}" স্থায়ীভাবে ডিলিট করা হয়েছে।`);
       await refreshPublicData();
     } catch (err: any) {
       setError(formatFirestoreErrorForUser(err, 'Failed to delete article'));
@@ -344,17 +389,19 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({ initialFil
     setConfirmBulkDelete(false);
     try {
       const todayStr = new Date().toISOString().split('T')[0];
+      const nowMs = Date.now();
       let updatedCount = 0;
       for (const art of selectedQueueArticles) {
         const updated: Record<string, any> = {
           ...art,
           status: nextStatus,
           publishedAt: nextStatus === 'PUBLISHED' ? todayStr : art.publishedAt || todayStr,
+          publishedTimestamp: nextStatus === 'PUBLISHED' ? nowMs : art.publishedTimestamp,
           updatedAt: todayStr
         };
         delete updated.scheduledAt;
         delete updated.scheduleBatchId;
-        if (isFirebaseCloudConnected) {
+        if (isFirebaseCloudConnected || auth.currentUser) {
           await saveArticleToFirestore(updated as any);
         }
         await api.articles.update(art.id, updated).catch(() => null);
@@ -383,15 +430,18 @@ export const AdminArticlesPage: React.FC<AdminArticlesPageProps> = ({ initialFil
     try {
       const idsToDelete = [...selectedIds];
       for (const id of idsToDelete) {
-        if (isFirebaseCloudConnected) {
-          await deleteArticleFromFirestore(id);
+        const target = sortedArticles.find((a) => a.id === id);
+        if (isFirebaseCloudConnected || auth.currentUser) {
+          await deleteArticleFromFirestore(id, target?.title);
         }
-        await api.articles.delete(id).catch(() => {});
+        await api.articles.delete(id).catch((apiErr) => {
+          if (!auth.currentUser && !isFirebaseCloudConnected) throw apiErr;
+        });
       }
       setCloudArticles((prev) => prev.filter((a) => !idsToDelete.includes(a.id)));
       setSelectedIds([]);
       setConfirmBulkDelete(false);
-      setSuccessMsg(`${idsToDelete.length}টি আর্টিকেল ডিলিট করা হয়েছে।`);
+      setSuccessMsg(`${idsToDelete.length}টি আর্টিকেল স্থায়ীভাবে ডিলিট করা হয়েছে।`);
       await refreshPublicData();
     } catch (err: any) {
       setError(formatFirestoreErrorForUser(err, 'Bulk delete failed'));

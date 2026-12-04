@@ -158,13 +158,15 @@ export interface Article {
   authorId: string;
   publishedAt: string;
   updatedAt: string;
+  createdAt?: string;
+  publishedTimestamp?: number;
   readingTime: string;
   image: string;
   coverImage?: string;
   content: string[] | string;
   tags: string[];
   recommendedProductIds?: string[];
-  status?: 'DRAFT' | 'PUBLISHED' | 'SCHEDULED' | 'ARCHIVED' | string;
+  status?: 'DRAFT' | 'PUBLISHED' | 'SCHEDULED' | 'ARCHIVED' | 'DELETED' | string;
   scheduledAt?: string;
   scheduleBatchId?: string;
   seoTitle?: string;

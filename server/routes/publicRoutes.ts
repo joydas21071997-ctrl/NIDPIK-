@@ -5,12 +5,12 @@ import { categories } from '../../src/data/categories';
 import { buyingGuides } from '../../src/data/buyingGuides';
 import { comparisons } from '../../src/data/comparisons';
 import { reviews } from '../../src/data/reviews';
-import { articles } from '../../src/data/articles';
+import { articles, LEGACY_REMOVED_ARTICLE_IDS } from '../../src/data/articles';
 import { problemCollections } from '../../src/data/problemCollections';
 import { budgetTiers } from '../../src/data/budgetTiers';
 import { merchants } from '../../src/data/merchants';
 import type { Article } from '../../src/types';
-import { isArticleLive } from '../../src/utils/articleVisibility';
+import { isArticleLive, sortArticlesNewestFirst } from '../../src/utils/articleVisibility';
 import { readRuntimeArticleStore } from './contentRoutes';
 import { getMergedAuthors } from '../teamStore';
 
@@ -48,7 +48,7 @@ function decodeFirestoreValue(val: any): any {
 
 async function fetchMergedPublishedArticles(): Promise<Article[]> {
   const store = readRuntimeArticleStore();
-  const deletedSet = new Set(store.deletedIds);
+  const deletedSet = new Set<string>([...store.deletedIds, ...LEGACY_REMOVED_ARTICLE_IDS]);
   const merged = new Map<string, Article>();
   for (const a of articles) {
     if (!deletedSet.has(a.id)) {
@@ -73,7 +73,13 @@ async function fetchMergedPublishedArticles(): Promise<Article[]> {
           parsed[k] = decodeFirestoreValue(v);
         }
         const docId = String(docItem.name || '').split('/').pop() || parsed.id;
-        if (docId && parsed.title && parsed.slug && !deletedSet.has(docId)) {
+        if (!docId || deletedSet.has(docId)) continue;
+        if (String(parsed.status || '').toUpperCase() === 'DELETED') {
+          deletedSet.add(docId);
+          merged.delete(docId);
+          continue;
+        }
+        if (parsed.title && parsed.slug) {
           merged.set(docId, { id: docId, ...parsed } as Article);
         }
       }
@@ -83,13 +89,21 @@ async function fetchMergedPublishedArticles(): Promise<Article[]> {
   }
 
   for (const [id, art] of Object.entries(store.articles)) {
-    if (!deletedSet.has(id) && art && art.title && art.slug) {
+    if (deletedSet.has(id)) continue;
+    if (String(art?.status || '').toUpperCase() === 'DELETED') {
+      deletedSet.add(id);
+      merged.delete(id);
+      continue;
+    }
+    if (art && art.title && art.slug) {
       merged.set(id, { ...(merged.get(id) || {}), ...art, id } as Article);
     }
   }
 
   const nowMs = Date.now();
-  return Array.from(merged.values()).filter((a) => isArticleLive(a, nowMs));
+  return sortArticlesNewestFirst(
+    Array.from(merged.values()).filter((a) => !deletedSet.has(a.id) && isArticleLive(a, nowMs))
+  );
 }
 
 function getBaseUrl(req: Request): string {

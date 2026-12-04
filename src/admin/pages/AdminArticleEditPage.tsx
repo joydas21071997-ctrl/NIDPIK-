@@ -88,6 +88,12 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
     geoFaqs: [] as { question: string; answer: string }[]
   });
 
+  const [originalPublishMeta, setOriginalPublishMeta] = useState<{
+    status?: string;
+    publishedAt?: string;
+    createdAt?: string;
+    publishedTimestamp?: number;
+  }>({});
   const [newTag, setNewTag] = useState('');
   const [newGeoFact, setNewGeoFact] = useState('');
   const [newFaqQuestion, setNewFaqQuestion] = useState('');
@@ -105,6 +111,12 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
       setLoading(true);
       const hydrateForm = (art: any) => {
         if (!active || !art) return;
+        setOriginalPublishMeta({
+          status: art.status,
+          publishedAt: art.publishedAt,
+          createdAt: art.createdAt,
+          publishedTimestamp: art.publishedTimestamp
+        });
         setFormData({
           title: art.title || '',
           slug: art.slug || '',
@@ -114,7 +126,7 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
           ),
           coverImage: art.coverImage || art.image || '',
           category: art.category || 'Guides',
-          authorId: art.authorId || art.author?.id || 'rahul-mehta',
+          authorId: art.authorId || art.author?.id || (authors[0]?.id || ''),
           readTime: art.readTime || art.readingTime || (art.readTimeMinutes ? `${art.readTimeMinutes} min read` : '5 min read'),
           tags: Array.isArray(art.tags) ? art.tags : [],
           status: (art.status as any) || 'PUBLISHED',
@@ -275,7 +287,30 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
         .replace(/[^a-z0-9\s-]/g, '')
         .replace(/\s+/g, '-') || 'guides';
 
-      const todayStr = new Date().toISOString().split('T')[0];
+      const nowDate = new Date();
+      const nowIso = nowDate.toISOString();
+      const todayStr = nowIso.split('T')[0];
+      const wasAlreadyPublished =
+        !isNew &&
+        String(originalPublishMeta.status || '').toUpperCase() === 'PUBLISHED' &&
+        Boolean(originalPublishMeta.publishedAt);
+      const isTransitioningToPublished =
+        effectiveStatus === 'PUBLISHED' &&
+        (isNew || String(originalPublishMeta.status || '').toUpperCase() !== 'PUBLISHED');
+
+      const resolvedPublishedAt =
+        effectiveStatus === 'SCHEDULED' && scheduledDate
+          ? scheduledDate
+          : (wasAlreadyPublished && effectiveStatus === 'PUBLISHED'
+              ? originalPublishMeta.publishedAt!
+              : todayStr);
+
+      const resolvedPublishedTimestamp =
+        effectiveStatus === 'SCHEDULED' && computedScheduledIso
+          ? Date.parse(computedScheduledIso)
+          : (isTransitioningToPublished
+              ? nowDate.getTime()
+              : (originalPublishMeta.publishedTimestamp || Date.parse(resolvedPublishedAt) || nowDate.getTime()));
 
       const safeCover = formData.coverImage || '';
       const safeOgImage = formData.ogImage && !formData.ogImage.startsWith('data:')
@@ -303,7 +338,9 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
         geoKeyFacts: formData.geoKeyFacts.map((f) => f.trim()).filter(Boolean).slice(0, 20),
         geoFaqs: formData.geoFaqs.filter((faq) => faq.question.trim() && faq.answer.trim()).slice(0, 20),
         author: selectedAuthor,
-        publishedAt: effectiveStatus === 'SCHEDULED' && scheduledDate ? scheduledDate : todayStr,
+        publishedAt: resolvedPublishedAt,
+        createdAt: originalPublishMeta.createdAt || nowIso,
+        publishedTimestamp: resolvedPublishedTimestamp,
         updatedAt: todayStr
       };
 

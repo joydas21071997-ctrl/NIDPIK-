@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { articles } from '../data/articles';
-import { isArticleLive } from '../utils/articleVisibility';
+import { isArticleLive, sortArticlesNewestFirst } from '../utils/articleVisibility';
 import { sanitizeImageSrc } from '../utils/url';
 import { CategoryPills } from '../components/CategoryPills';
 import { Search, ArrowRight, FileText, Clock, Mail, CheckCircle2, Send, Sparkles } from 'lucide-react';
@@ -11,9 +11,8 @@ import { api } from '../services/api';
 
 export const HomePage: React.FC = () => {
   const { navigate, setSearchModalOpen, articles: contextArticles } = useApp();
-  const liveArticles = (contextArticles && contextArticles.length > 0 ? contextArticles : articles).filter((a) =>
-    isArticleLive(a)
-  );
+  const sourceArticles = Array.isArray(contextArticles) ? contextArticles : articles;
+  const liveArticles = sortArticlesNewestFirst(sourceArticles.filter((a) => isArticleLive(a)));
 
   const [lowerEmail, setLowerEmail] = useState('');
   const [lowerSubscribed, setLowerSubscribed] = useState(false);
@@ -108,48 +107,56 @@ export const HomePage: React.FC = () => {
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
-          {liveArticles.slice(0, 9).map((art) => (
-            <div
-              key={art.id}
-              onClick={() => navigate(`/articles/${art.slug}`)}
-              className="nidpik-card rounded-xl sm:rounded-2xl p-3 cursor-pointer group flex flex-col justify-between space-y-3 bg-white border border-slate-200 hover:border-blue-400 transition-all shadow-2xs hover:shadow-md"
-            >
-              <div className="aspect-video rounded-lg sm:rounded-xl overflow-hidden bg-slate-100 relative">
-                <img
-                  src={sanitizeImageSrc(art.image || art.coverImage, 'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=800&q=80')}
-                  alt={art.title}
-                  loading="lazy"
-                  className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300"
-                />
-              </div>
+        {liveArticles.length === 0 ? (
+          <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-2 text-slate-500">
+            <FileText className="w-7 h-7 text-slate-300 mx-auto" />
+            <p className="text-sm font-bold text-slate-700">No published articles yet</p>
+            <p className="text-xs text-slate-500">New articles published from your Admin Dashboard will appear right here at the top.</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
+            {liveArticles.slice(0, 9).map((art) => (
+              <div
+                key={art.id}
+                onClick={() => navigate(`/articles/${art.slug}`)}
+                className="nidpik-card rounded-xl sm:rounded-2xl p-3 cursor-pointer group flex flex-col justify-between space-y-3 bg-white border border-slate-200 hover:border-blue-400 transition-all shadow-2xs hover:shadow-md"
+              >
+                <div className="aspect-video rounded-lg sm:rounded-xl overflow-hidden bg-slate-100 relative">
+                  <img
+                    src={sanitizeImageSrc(art.image || art.coverImage, 'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=800&q=80')}
+                    alt={art.title}
+                    loading="lazy"
+                    className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300"
+                  />
+                </div>
 
-              <div className="space-y-1.5 flex-1 flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center gap-1.5 text-[10px] text-slate-500 mb-1 font-semibold">
-                    <span className="text-blue-600 uppercase tracking-wider">{art.category}</span>
-                    <span aria-hidden="true" className="text-slate-300">·</span>
-                    <span className="flex items-center gap-0.5">
-                      <Clock className="w-2.5 h-2.5 text-slate-400" />
-                      {art.readingTime}
-                    </span>
+                <div className="space-y-1.5 flex-1 flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center gap-1.5 text-[10px] text-slate-500 mb-1 font-semibold">
+                      <span className="text-blue-600 uppercase tracking-wider">{art.category}</span>
+                      <span aria-hidden="true" className="text-slate-300">·</span>
+                      <span className="flex items-center gap-0.5">
+                        <Clock className="w-2.5 h-2.5 text-slate-400" />
+                        {art.readingTime}
+                      </span>
+                    </div>
+                    <h3 className="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-blue-600 transition-colors line-clamp-2 leading-snug">
+                      {art.title}
+                    </h3>
+                    <p className="text-[11px] sm:text-xs text-slate-500 mt-1 line-clamp-2 leading-relaxed">
+                      {art.excerpt}
+                    </p>
                   </div>
-                  <h3 className="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-blue-600 transition-colors line-clamp-2 leading-snug">
-                    {art.title}
-                  </h3>
-                  <p className="text-[11px] sm:text-xs text-slate-500 mt-1 line-clamp-2 leading-relaxed">
-                    {art.excerpt}
-                  </p>
-                </div>
 
-                <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-semibold text-blue-600">
-                  <span>Read Article</span>
-                  <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+                  <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-semibold text-blue-600">
+                    <span>Read Article</span>
+                    <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* NEWSLETTER SUBSCRIBE BANNER */}

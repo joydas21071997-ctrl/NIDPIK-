@@ -1,6 +1,76 @@
 import type { Article } from '../types';
+import { LEGACY_REMOVED_ARTICLE_IDS } from '../data/articles';
 
-export type EffectiveArticleStatus = 'PUBLISHED' | 'DRAFT' | 'SCHEDULED' | 'ARCHIVED';
+export type EffectiveArticleStatus = 'PUBLISHED' | 'DRAFT' | 'SCHEDULED' | 'ARCHIVED' | 'DELETED';
+
+const LEGACY_REMOVED_SET = new Set(LEGACY_REMOVED_ARTICLE_IDS);
+
+export function isArticleExcluded(article: Partial<Article> | null | undefined): boolean {
+  if (!article) return true;
+  if (article.id && LEGACY_REMOVED_SET.has(article.id)) return true;
+  const rawStatus = String(article.status || '').trim().toUpperCase();
+  return rawStatus === 'DELETED';
+}
+
+function parseTimestampMs(raw?: string | number | null): number {
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) return raw;
+  if (!raw || typeof raw !== 'string') return 0;
+  const trimmed = raw.trim();
+  if (!trimmed) return 0;
+  const parsed = Date.parse(trimmed);
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+/**
+ * Computes a consistent chronological timestamp (in ms) so newly published articles
+ * always appear first, followed strictly by older articles in descending date order.
+ */
+export function getArticlePublishMs(article: Partial<Article> | null | undefined): number {
+  if (!article) return 0;
+
+  const statusUpper = String(article.status || 'PUBLISHED').trim().toUpperCase();
+  const primaryDateStr =
+    statusUpper === 'SCHEDULED' && article.scheduledAt
+      ? article.scheduledAt
+      : article.publishedAt || article.scheduledAt || article.createdAt || article.updatedAt;
+  const primaryDayMs = parseTimestampMs(primaryDateStr);
+
+  const explicitPublishMs = parseTimestampMs(article.publishedTimestamp || article.scheduledAt);
+  if (explicitPublishMs > 0) {
+    if (primaryDayMs === 0 || Math.abs(explicitPublishMs - primaryDayMs) < 36 * 60 * 60 * 1000) {
+      return explicitPublishMs;
+    }
+  }
+
+  const createdMs = parseTimestampMs(article.createdAt);
+  if (createdMs > 0) {
+    if (primaryDayMs === 0 || Math.abs(createdMs - primaryDayMs) < 36 * 60 * 60 * 1000) {
+      return Math.max(primaryDayMs, createdMs);
+    }
+  }
+
+  const updatedMs = parseTimestampMs(article.updatedAt);
+  if (updatedMs > 0 && primaryDayMs > 0 && Math.abs(updatedMs - primaryDayMs) < 36 * 60 * 60 * 1000) {
+    return Math.max(primaryDayMs, updatedMs);
+  }
+
+  return primaryDayMs;
+}
+
+export function sortArticlesNewestFirst<T extends Partial<Article>>(items: T[]): T[] {
+  return [...items]
+    .filter((item) => !isArticleExcluded(item))
+    .sort((a, b) => {
+      const msA = getArticlePublishMs(a);
+      const msB = getArticlePublishMs(b);
+      if (msB !== msA) return msB - msA;
+
+      const updatedDiff = parseTimestampMs(b.updatedAt) - parseTimestampMs(a.updatedAt);
+      if (updatedDiff !== 0) return updatedDiff;
+
+      return String(b.id || '').localeCompare(String(a.id || ''));
+    });
+}
 
 /**
  * Evaluates whether an article should currently be visible to public visitors,
@@ -10,10 +80,10 @@ export function isArticleLive(
   article: Partial<Article> | null | undefined,
   nowMs: number = Date.now()
 ): boolean {
-  if (!article) return false;
+  if (!article || isArticleExcluded(article)) return false;
   const rawStatus = String(article.status || 'PUBLISHED').trim().toUpperCase();
 
-  if (rawStatus === 'DRAFT' || rawStatus === 'ARCHIVED') {
+  if (rawStatus === 'DRAFT' || rawStatus === 'ARCHIVED' || rawStatus === 'DELETED') {
     return false;
   }
 
@@ -34,6 +104,7 @@ export function getEffectiveArticleStatus(
   nowMs: number = Date.now()
 ): EffectiveArticleStatus {
   const rawStatus = String(article?.status || 'PUBLISHED').trim().toUpperCase();
+  if (rawStatus === 'DELETED' || (article?.id && LEGACY_REMOVED_SET.has(article.id))) return 'DELETED';
   if (rawStatus === 'DRAFT') return 'DRAFT';
   if (rawStatus === 'ARCHIVED') return 'ARCHIVED';
   if (rawStatus === 'SCHEDULED') {

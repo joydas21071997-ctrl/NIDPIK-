@@ -46,7 +46,7 @@
         "title": { "type": "string", "maxLength": 300 },
         "excerpt": { "type": "string", "maxLength": 1000 },
         "category": { "type": "string", "maxLength": 100 },
-        "status": { "type": "string", "enum": ["PUBLISHED", "DRAFT", "SCHEDULED", "ARCHIVED"] },
+        "status": { "type": "string", "enum": ["PUBLISHED", "DRAFT", "SCHEDULED", "ARCHIVED", "DELETED"] },
         "scheduledAt": { "type": "string", "maxLength": 64 },
         "scheduleBatchId": { "type": "string", "maxLength": 128 },
         "geoTargetQuery": { "type": "string", "maxLength": 300 },
@@ -54,7 +54,9 @@
         "geoKeyFacts": { "type": "array" },
         "geoFaqs": { "type": "array" },
         "publishedAt": { "type": "string", "maxLength": 64 },
-        "updatedAt": { "type": "string", "maxLength": 64 }
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "publishedTimestamp": { "type": "number" }
       },
       "required": ["id", "slug", "title", "status"]
     },

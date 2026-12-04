@@ -5,7 +5,7 @@ import { Breadcrumbs } from '../components/Breadcrumbs';
 import { DisclosureBox } from '../components/DisclosureBox';
 import { ProductCard } from '../components/ProductCard';
 import { safeOpenExternal, sanitizeImageSrc } from '../utils/url';
-import { isArticleLive, getEffectiveArticleStatus, formatScheduledDisplay } from '../utils/articleVisibility';
+import { isArticleLive, getEffectiveArticleStatus, formatScheduledDisplay, sortArticlesNewestFirst } from '../utils/articleVisibility';
 import { ArticleContentRenderer } from '../components/ArticleContentRenderer';
 import { TableOfContents } from '../components/TableOfContents';
 import { FileText, ArrowRight, ArrowLeft, Tag, Search, Clock, RotateCcw, Check, Copy, MessageCircle, Twitter, CheckCircle2, Sparkles, HelpCircle, ChevronDown } from 'lucide-react';
@@ -13,8 +13,8 @@ import { FileText, ArrowRight, ArrowLeft, Tag, Search, Clock, RotateCcw, Check, 
 export const ArticlesPage: React.FC = () => {
   const { navigate, articles: contextArticles } = useApp();
   const allArticles = useMemo(() => {
-    const base = contextArticles && contextArticles.length > 0 ? contextArticles : articles;
-    return base.filter((a) => isArticleLive(a));
+    const base = Array.isArray(contextArticles) ? contextArticles : articles;
+    return sortArticlesNewestFirst(base.filter((a) => isArticleLive(a)));
   }, [contextArticles]);
 
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
@@ -277,8 +277,8 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ slug }) =>
     setQuickAnswerOpen(false);
   }, [slug]);
 
-  const allArticles = contextArticles && contextArticles.length > 0 ? contextArticles : articles;
-  const article = allArticles.find((a) => a.slug === slug) || getArticleBySlug(slug);
+  const allArticles = Array.isArray(contextArticles) ? contextArticles : articles;
+  const article = allArticles.find((a) => a.slug === slug) || (Array.isArray(contextArticles) ? undefined : getArticleBySlug(slug));
   const articleIsLive = isArticleLive(article);
   const canViewArticle = Boolean(article && (articleIsLive || isAdminAuthenticated));
 
@@ -401,14 +401,14 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ slug }) =>
     .map((id) => allProducts.find((p) => p.id === id || p.slug === id) || getProductBySlug(id))
     .filter(Boolean);
 
-  const relatedArticles = allArticles
-    .filter(
+  const relatedArticles = sortArticlesNewestFirst(
+    allArticles.filter(
       (a) =>
         a.slug !== article.slug &&
         isArticleLive(a) &&
         (a.categorySlug === article.categorySlug || a.category === article.category)
     )
-    .slice(0, 3);
+  ).slice(0, 3);
 
   const handleShare = async (platform: 'whatsapp' | 'twitter' | 'native' | 'copy') => {
     const currentUrl = window.location.href;

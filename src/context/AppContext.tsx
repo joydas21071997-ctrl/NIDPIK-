@@ -24,6 +24,7 @@ import {
   DEFAULT_PERMISSIONS_BY_ROLE,
   normalizePermissions
 } from '../services/firebaseSync';
+import { isArticleExcluded, sortArticlesNewestFirst } from '../utils/articleVisibility';
 import { db, auth } from '../firebase/config';
 import { onAuthStateChanged } from 'firebase/auth';
 import { collection, getDocs } from 'firebase/firestore';
@@ -256,7 +257,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [buyingGuides, setBuyingGuides] = useState<BuyingGuide[]>(initialGuides);
   const [comparisons, setComparisons] = useState<Comparison[]>(initialComparisons);
   const [reviews, setReviews] = useState<Review[]>(initialReviews);
-  const [articles, setArticles] = useState<Article[]>(initialArticles);
+  const [articles, setArticles] = useState<Article[]>(() => sortArticlesNewestFirst(initialArticles));
   const [problemCollections, setProblemCollections] = useState<ProblemCollection[]>(initialProblems);
   const [budgetTiers, setBudgetTiers] = useState<BudgetTier[]>(initialBudgets);
   const [merchants, setMerchants] = useState<Merchant[]>(initialMerchants);
@@ -291,7 +292,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (data.buyingGuides?.length) setBuyingGuides(data.buyingGuides);
         if (data.comparisons?.length) setComparisons(data.comparisons);
         if (data.reviews?.length) setReviews(data.reviews);
-        if (data.articles?.length) setArticles(data.articles);
+        if (Array.isArray(data.articles)) setArticles(sortArticlesNewestFirst(data.articles));
         if (data.problemCollections?.length) setProblemCollections(data.problemCollections);
         if (data.budgetTiers?.length) setBudgetTiers(data.budgetTiers);
         if (data.merchants?.length) setMerchants(data.merchants);
@@ -316,22 +317,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           });
         }
 
-        // 2. Live Firestore Articles + Express Admin Store (includes Drafts & Scheduled when admin is signed in)
-        const adminArtList = adminToken ? await api.articles.getAll().catch(() => []) : [];
+        // 2. Live Firestore Articles + Express Admin Store (respects DELETED markers and keeps newest posts first)
+        const adminArtList = adminToken ? await api.articles.getAll().catch(() => null) : null;
         const artSnap = await getDocs(collection(db, 'articles'));
         const cloudArticles: Article[] = [];
+        const deletedArticleIds = new Set<string>();
         artSnap.forEach((d) => {
-          cloudArticles.push({ id: d.id, ...d.data() } as Article);
+          const item = { id: d.id, ...d.data() } as Article;
+          if (isArticleExcluded(item)) {
+            deletedArticleIds.add(item.id);
+          } else {
+            cloudArticles.push(item);
+          }
         });
-        if (cloudArticles.length > 0 || (Array.isArray(adminArtList) && adminArtList.length > 0)) {
+
+        if (!artSnap.empty || Array.isArray(adminArtList) || Array.isArray(data?.articles)) {
           setArticles((prev) => {
+            const baseList = Array.isArray(adminArtList)
+              ? adminArtList
+              : (Array.isArray(data?.articles) ? data.articles : prev);
             const map = new Map<string, Article>();
-            prev.forEach((a) => map.set(a.id, a));
-            cloudArticles.forEach((a) => map.set(a.id, a));
-            if (Array.isArray(adminArtList)) {
-              adminArtList.forEach((a: Article) => map.set(a.id, a));
-            }
-            return Array.from(map.values());
+            baseList.forEach((a: Article) => {
+              if (!isArticleExcluded(a) && !deletedArticleIds.has(a.id)) {
+                map.set(a.id, a);
+              }
+            });
+            cloudArticles.forEach((a) => {
+              if (!isArticleExcluded(a) && !deletedArticleIds.has(a.id)) {
+                map.set(a.id, a);
+              }
+            });
+            return sortArticlesNewestFirst(Array.from(map.values()));
           });
         }
 

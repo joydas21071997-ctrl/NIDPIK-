@@ -2,8 +2,8 @@ import { Router, Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
 import firebaseConfig from '../../firebase-applet-config.json';
-import { articles as initialArticles } from '../../src/data/articles';
-import { isArticleLive, getEffectiveArticleStatus } from '../../src/utils/articleVisibility';
+import { articles as initialArticles, LEGACY_REMOVED_ARTICLE_IDS, SEED_ARTICLE_IDS } from '../../src/data/articles';
+import { isArticleLive, getEffectiveArticleStatus, sortArticlesNewestFirst } from '../../src/utils/articleVisibility';
 import {
   authenticate,
   AuthenticatedRequest,
@@ -237,6 +237,16 @@ function sanitizeArticlePayload(body: any, existing?: any, forcedId?: string): a
       ? scheduledAt.split('T')[0]
       : String(body?.publishedAt || existing?.publishedAt || todayStr).slice(0, 64);
 
+  const createdAt = String(body?.createdAt || existing?.createdAt || nowIso).slice(0, 64);
+  const publishedTimestamp =
+    typeof body?.publishedTimestamp === 'number' && Number.isFinite(body.publishedTimestamp)
+      ? body.publishedTimestamp
+      : (status === 'SCHEDULED' && scheduledAt
+          ? Date.parse(scheduledAt)
+          : (typeof existing?.publishedTimestamp === 'number' && existing?.status === 'PUBLISHED' && status === 'PUBLISHED'
+              ? existing.publishedTimestamp
+              : Date.now()));
+
   const sanitized: Record<string, any> = {
     ...(existing || {}),
     ...(body || {}),
@@ -245,6 +255,8 @@ function sanitizeArticlePayload(body: any, existing?: any, forcedId?: string): a
     title,
     status,
     publishedAt,
+    createdAt,
+    publishedTimestamp,
     updatedAt: todayStr
   };
 
@@ -268,7 +280,7 @@ async function getMergedArticles(bearerToken?: string | null): Promise<{
   store: RuntimeArticleStore;
 }> {
   const store = readRuntimeArticleStore();
-  const deletedSet = new Set(store.deletedIds);
+  const deletedSet = new Set<string>([...store.deletedIds, ...LEGACY_REMOVED_ARTICLE_IDS]);
   const merged = new Map<string, any>();
 
   for (const a of initialArticles) {
@@ -279,17 +291,25 @@ async function getMergedArticles(bearerToken?: string | null): Promise<{
 
   const firestoreList = await fetchFirestoreArticlesRest(bearerToken);
   for (const a of firestoreList) {
-    if (a?.id && !deletedSet.has(a.id)) {
-      merged.set(a.id, a);
+    if (!a?.id || deletedSet.has(a.id)) continue;
+    if (String(a.status || '').toUpperCase() === 'DELETED') {
+      deletedSet.add(a.id);
+      merged.delete(a.id);
+      continue;
     }
+    merged.set(a.id, a);
   }
 
   for (const [id, art] of Object.entries(store.articles)) {
-    if (!deletedSet.has(id) && art) {
-      const prev = merged.get(id);
-      if (!prev || String(art.updatedAt || '') >= String(prev.updatedAt || '')) {
-        merged.set(id, { ...prev, ...art, id });
-      }
+    if (deletedSet.has(id) || !art) continue;
+    if (String(art.status || '').toUpperCase() === 'DELETED') {
+      deletedSet.add(id);
+      merged.delete(id);
+      continue;
+    }
+    const prev = merged.get(id);
+    if (!prev || String(art.updatedAt || '') >= String(prev.updatedAt || '')) {
+      merged.set(id, { ...prev, ...art, id });
     }
   }
 
@@ -324,7 +344,10 @@ async function getMergedArticles(bearerToken?: string | null): Promise<{
     writeRuntimeArticleStore(store);
   }
 
-  return { list: Array.from(merged.values()), store };
+  const sorted = sortArticlesNewestFirst(
+    Array.from(merged.values()).filter((a) => !deletedSet.has(a.id) && String(a?.status || '').toUpperCase() !== 'DELETED')
+  );
+  return { list: sorted, store };
 }
 
 // GET /api/articles (Public gets live-only articles; Authenticated Admin gets all including DRAFT & SCHEDULED)
@@ -581,7 +604,20 @@ contentRouter.delete(
       writeRuntimeArticleStore(store);
 
       if (bearer) {
-        await deleteArticleFromFirestoreRest(targetId, bearer);
+        if (SEED_ARTICLE_IDS.includes(targetId)) {
+          await writeArticleToFirestoreRest(
+            {
+              id: targetId,
+              slug: targetId,
+              title: targetId,
+              status: 'DELETED',
+              updatedAt: new Date().toISOString().split('T')[0]
+            },
+            bearer
+          );
+        } else {
+          await deleteArticleFromFirestoreRest(targetId, bearer);
+        }
       }
 
       await logAudit(req.user!.id, req.user!.email, 'ARTICLE_DELETED', 'article', targetId);

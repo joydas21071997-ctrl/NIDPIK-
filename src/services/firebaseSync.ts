@@ -2,7 +2,7 @@ import { db, storage, auth } from '../firebase/config';
 import { collection, doc, setDoc, getDocs, getDoc, deleteDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { products as initialProducts } from '../data/products';
-import { articles as initialArticles } from '../data/articles';
+import { articles as initialArticles, SEED_ARTICLE_IDS, LEGACY_REMOVED_ARTICLE_IDS } from '../data/articles';
 import { categories as initialCategories } from '../data/categories';
 import { buyingGuides as initialGuides } from '../data/buyingGuides';
 import { Product, Article, Category, Author, TeamMember, TeamPermissions, TeamRole } from '../types';
@@ -492,11 +492,17 @@ export async function saveArticleToFirestore(article: Partial<Article> & { id: s
   const path = `articles/${article.id}`;
   const docRef = doc(db, 'articles', article.id);
   const isScheduled = String(article.status || '').toUpperCase() === 'SCHEDULED' && Boolean(article.scheduledAt);
+  const nowIso = new Date().toISOString();
   const data: Record<string, any> = {
     ...article,
     scheduledAt: isScheduled ? article.scheduledAt : null,
     scheduleBatchId: isScheduled && article.scheduleBatchId ? article.scheduleBatchId : null,
-    updatedAt: new Date().toISOString().split('T')[0],
+    createdAt: article.createdAt || nowIso,
+    publishedTimestamp:
+      typeof article.publishedTimestamp === 'number'
+        ? article.publishedTimestamp
+        : (isScheduled && article.scheduledAt ? Date.parse(article.scheduledAt) : Date.now()),
+    updatedAt: nowIso.split('T')[0],
   };
   try {
     await setDoc(docRef, data, { merge: true });
@@ -530,6 +536,7 @@ export async function bulkScheduleArticlesInFirestore(
       scheduledAt: item.scheduledAt,
       scheduleBatchId: item.scheduleBatchId,
       publishedAt: item.publishedAt,
+      publishedTimestamp: Date.parse(item.scheduledAt) || Date.now(),
       updatedAt: todayStr
     };
     try {
@@ -565,6 +572,7 @@ export async function autoPublishDueScheduledArticlesInFirestore(articles: Artic
             scheduledAt: null,
             scheduleBatchId: null,
             publishedAt: String(art.scheduledAt).split('T')[0] || todayStr,
+            publishedTimestamp: Date.parse(art.scheduledAt) || nowMs,
             updatedAt: todayStr
           },
           { merge: true }
@@ -579,14 +587,43 @@ export async function autoPublishDueScheduledArticlesInFirestore(articles: Artic
 }
 
 /**
- * Delete article from Cloud Firestore
+ * Delete article from Cloud Firestore (writes a DELETED marker for bundled seed articles so they never reappear)
  */
-export async function deleteArticleFromFirestore(id: string) {
-  const path = `articles/${id}`;
+export async function deleteArticleFromFirestore(id: string, titleForTombstone?: string) {
+  const safeId = id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
+  if (!safeId) return;
+  const path = `articles/${safeId}`;
   try {
-    await deleteDoc(doc(db, 'articles', id));
+    if (SEED_ARTICLE_IDS.includes(safeId)) {
+      await setDoc(doc(db, 'articles', safeId), {
+        id: safeId,
+        slug: safeId,
+        title: String(titleForTombstone || safeId).slice(0, 300),
+        status: 'DELETED',
+        updatedAt: new Date().toISOString().split('T')[0],
+      });
+    } else {
+      await deleteDoc(doc(db, 'articles', safeId));
+    }
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+/**
+ * Cleans up legacy non-kitchen demo articles if they were previously synced to Firestore
+ */
+export async function cleanupLegacyDemoArticlesInFirestore(cloudArticles: Article[]): Promise<void> {
+  if (!auth.currentUser || !Array.isArray(cloudArticles) || cloudArticles.length === 0) return;
+  const legacySet = new Set(LEGACY_REMOVED_ARTICLE_IDS);
+  for (const art of cloudArticles) {
+    if (art?.id && legacySet.has(art.id)) {
+      try {
+        await deleteDoc(doc(db, 'articles', art.id));
+      } catch {
+        // Best-effort cleanup; ignore permission/network errors
+      }
+    }
   }
 }
 
