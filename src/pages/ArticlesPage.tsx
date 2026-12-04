@@ -8,7 +8,7 @@ import { safeOpenExternal, sanitizeImageSrc } from '../utils/url';
 import { isArticleLive, getEffectiveArticleStatus, formatScheduledDisplay } from '../utils/articleVisibility';
 import { ArticleContentRenderer } from '../components/ArticleContentRenderer';
 import { TableOfContents } from '../components/TableOfContents';
-import { FileText, ArrowRight, ArrowLeft, Tag, Search, Clock, RotateCcw, Check, Copy, MessageCircle, Twitter, CheckCircle2, Sparkles, HelpCircle } from 'lucide-react';
+import { FileText, ArrowRight, ArrowLeft, Tag, Search, Clock, RotateCcw, Check, Copy, MessageCircle, Twitter, CheckCircle2, Sparkles, HelpCircle, ChevronDown } from 'lucide-react';
 
 export const ArticlesPage: React.FC = () => {
   const { navigate, articles: contextArticles } = useApp();
@@ -271,6 +271,11 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ slug }) =>
   } = useApp();
 
   const [copiedLink, setCopiedLink] = useState(false);
+  const [quickAnswerOpen, setQuickAnswerOpen] = useState(false);
+
+  useEffect(() => {
+    setQuickAnswerOpen(false);
+  }, [slug]);
 
   const allArticles = contextArticles && contextArticles.length > 0 ? contextArticles : articles;
   const article = allArticles.find((a) => a.slug === slug) || getArticleBySlug(slug);
@@ -589,45 +594,73 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ slug }) =>
       {/* EDITORIAL DISCLOSURE */}
       <DisclosureBox compact={true} />
 
-      {/* GEO QUICK ANSWER / AI DIRECT SUMMARY CARD */}
+      {/* GEO QUICK ANSWER / AI DIRECT SUMMARY DROPDOWN (Collapsed by default for clean reading UX; full text stays in DOM & JSON-LD for Google/AI crawlers) */}
       {(geoSummary || geoKeyFacts.length > 0) && (
-        <section
+        <details
+          open={quickAnswerOpen}
           aria-label="Quick Answer"
-          className="geo-quick-answer p-4 sm:p-5 bg-gradient-to-br from-blue-50/90 to-slate-50 rounded-2xl border border-blue-200/90 shadow-2xs space-y-3"
+          className="geo-quick-answer group bg-gradient-to-br from-blue-50/90 to-slate-50 rounded-2xl border border-blue-200/90 shadow-2xs overflow-hidden"
         >
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-blue-700">
-              <Sparkles className="w-3.5 h-3.5 text-blue-600" />
-              Quick Answer
-            </span>
-            <span className="text-[10px] font-semibold text-slate-500">
-              Updated {article.updatedAt || article.publishedAt}
-            </span>
+          <summary
+            onClick={(e) => {
+              e.preventDefault();
+              setQuickAnswerOpen((prev) => !prev);
+            }}
+            aria-expanded={quickAnswerOpen}
+            className="list-none [&::-webkit-details-marker]:hidden cursor-pointer select-none px-4 py-3 sm:px-5 sm:py-3.5 flex items-center justify-between gap-3 hover:bg-blue-100/40 transition-colors"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-blue-700 shrink-0">
+                <Sparkles className="w-3.5 h-3.5 text-blue-600" />
+                Quick Answer
+              </span>
+              {geoTargetQuery && !quickAnswerOpen && (
+                <span className="text-xs font-medium text-slate-600 truncate hidden sm:inline">
+                  · {geoTargetQuery}
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="text-[10px] font-semibold text-slate-500 hidden sm:inline">
+                Updated {article.updatedAt || article.publishedAt}
+              </span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/90 border border-blue-200/80 text-[11px] font-bold text-blue-700">
+                <span>{quickAnswerOpen ? 'Hide' : 'View'}</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-blue-600 transition-transform duration-200 ${
+                    quickAnswerOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </span>
+            </div>
+          </summary>
+
+          <div className="px-4 pb-4 pt-3 sm:px-5 sm:pb-5 border-t border-blue-200/70 space-y-3">
+            {geoTargetQuery && (
+              <h2 className="text-sm sm:text-base font-bold text-slate-900 leading-snug">
+                {geoTargetQuery}
+              </h2>
+            )}
+
+            {geoSummary && (
+              <p className="text-xs sm:text-sm text-slate-800 leading-relaxed font-medium">
+                {geoSummary}
+              </p>
+            )}
+
+            {geoKeyFacts.length > 0 && (
+              <ul className="space-y-1.5 pt-2 border-t border-blue-200/60">
+                {geoKeyFacts.map((fact, idx) => (
+                  <li key={idx} className="flex items-start gap-2 text-xs text-slate-700 leading-relaxed">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                    <span>{fact}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
-
-          {geoTargetQuery && (
-            <h2 className="text-sm sm:text-base font-bold text-slate-900 leading-snug">
-              {geoTargetQuery}
-            </h2>
-          )}
-
-          {geoSummary && (
-            <p className="text-xs sm:text-sm text-slate-800 leading-relaxed font-medium">
-              {geoSummary}
-            </p>
-          )}
-
-          {geoKeyFacts.length > 0 && (
-            <ul className="space-y-1.5 pt-2 border-t border-blue-200/60">
-              {geoKeyFacts.map((fact, idx) => (
-                <li key={idx} className="flex items-start gap-2 text-xs text-slate-700 leading-relaxed">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>{fact}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        </details>
       )}
 
       {/* TABLE OF CONTENTS */}
