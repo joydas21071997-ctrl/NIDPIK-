@@ -37,6 +37,7 @@ import { ArticleContentRenderer } from '../../components/ArticleContentRenderer'
 import { TableOfContents } from '../../components/TableOfContents';
 import {
   analyzeArticleContentSignals,
+  extractTableOfContentsTree,
   renderArticleToSafeHtml
 } from '../../utils/articleContent';
 
@@ -63,7 +64,7 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'content' | 'metadata' | 'preview' | 'seo' | 'geo'>('content');
+  const [activeTab, setActiveTab] = useState<'content' | 'metadata' | 'preview' | 'seo' | 'geo' | 'schema'>('content');
 
   const [formData, setFormData] = useState({
     title: '',
@@ -85,7 +86,8 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
     geoTargetQuery: '',
     geoSummary: '',
     geoKeyFacts: [] as string[],
-    geoFaqs: [] as { question: string; answer: string }[]
+    geoFaqs: [] as { question: string; answer: string }[],
+    customJsonLd: ''
   });
 
   const [originalPublishMeta, setOriginalPublishMeta] = useState<{
@@ -141,7 +143,8 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
           geoTargetQuery: art.geoTargetQuery || '',
           geoSummary: art.geoSummary || '',
           geoKeyFacts: Array.isArray(art.geoKeyFacts) ? art.geoKeyFacts : [],
-          geoFaqs: Array.isArray(art.geoFaqs) ? art.geoFaqs : []
+          geoFaqs: Array.isArray(art.geoFaqs) ? art.geoFaqs : [],
+          customJsonLd: typeof art.customJsonLd === 'string' ? art.customJsonLd : ''
         });
         if (art.scheduledAt) {
           const parts = toLocalDateTimeParts(art.scheduledAt);
@@ -280,6 +283,27 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
         .map((s) => s.trim())
         .filter(Boolean);
 
+      if (formData.customJsonLd.trim()) {
+        try {
+          JSON.parse(formData.customJsonLd.trim());
+        } catch {
+          setError('Custom Schema (JSON-LD) এ JSON সিনট্যাক্স ভুল রয়েছে। অনুগ্রহ করে সঠিক JSON দিন অথবা খালি রাখুন।');
+          setActiveTab('schema');
+          setSaving(false);
+          return;
+        }
+      }
+
+      const nowIso = new Date().toISOString();
+      const computedPublishedTimestamp =
+        effectiveStatus === 'SCHEDULED' && computedScheduledIso
+          ? Date.parse(computedScheduledIso)
+          : (originalPublishMeta.status === 'PUBLISHED' &&
+             effectiveStatus === 'PUBLISHED' &&
+             typeof originalPublishMeta.publishedTimestamp === 'number'
+              ? originalPublishMeta.publishedTimestamp
+              : Date.now());
+
       const payload = {
         id,
         title: formData.title.trim(),
@@ -296,7 +320,7 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
         readingTime: formData.readTime.trim() || '5 min read',
         tags: formData.tags,
         status: effectiveStatus,
-        scheduledAt: effectiveStatus === 'SCHEDULED' ? computedScheduledIso : null,
+        scheduledAt: effectiveStatus === 'SCHEDULED' ? computedScheduledIso : undefined,
         recommendedProductIds: formData.relatedProductIds,
         relatedProductIds: formData.relatedProductIds,
         seoTitle: formData.seoTitle.trim() || formData.title.trim(),
@@ -307,9 +331,14 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
         geoSummary: formData.geoSummary.trim(),
         geoKeyFacts: formData.geoKeyFacts,
         geoFaqs: formData.geoFaqs,
+        customJsonLd: formData.customJsonLd.trim(),
+        createdAt: originalPublishMeta.createdAt || nowIso,
+        publishedTimestamp: computedPublishedTimestamp,
         publishedAt:
-          originalPublishMeta.publishedAt ||
-          new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
+          effectiveStatus === 'SCHEDULED' && computedScheduledIso
+            ? computedScheduledIso.split('T')[0]
+            : (originalPublishMeta.publishedAt ||
+               new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })),
         updatedAt: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
       };
 
@@ -340,8 +369,27 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
         localStorage.setItem('nidpik_admin_articles', JSON.stringify(existingLocal));
       } catch {}
 
+      setFormData((prev) => ({
+        ...prev,
+        slug: finalSlug,
+        status: effectiveStatus,
+        scheduledAt: effectiveStatus === 'SCHEDULED' ? (computedScheduledIso || '') : ''
+      }));
+      setOriginalPublishMeta({
+        status: effectiveStatus,
+        publishedAt: payload.publishedAt,
+        createdAt: payload.createdAt,
+        publishedTimestamp: payload.publishedTimestamp
+      });
+
       await refreshPublicData().catch(() => {});
-      setSuccessMsg('Article successfully saved and published live!');
+      setSuccessMsg(
+        effectiveStatus === 'DRAFT'
+          ? 'Article saved as Draft!'
+          : effectiveStatus === 'SCHEDULED'
+            ? 'Article scheduled for auto-publish!'
+            : 'Article successfully saved and published live!'
+      );
 
       if (isNew) {
         setTimeout(() => {
@@ -378,7 +426,29 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 self-end sm:self-auto">
+          <div className="flex items-center flex-wrap gap-2 self-end sm:self-auto">
+            {!isNew && formData.slug && (
+              <button
+                type="button"
+                onClick={() => navigate(`/articles/${formData.slug}`)}
+                className="px-3 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>View Live</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowScheduleBox((prev) => !prev)}
+              className={`px-3 py-2 font-bold text-xs rounded-xl transition-all flex items-center gap-1.5 cursor-pointer border ${
+                showScheduleBox || formData.status === 'SCHEDULED'
+                  ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
+                  : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
+              }`}
+            >
+              <CalendarClock className="w-3.5 h-3.5" />
+              <span>Schedule</span>
+            </button>
             <button
               type="button"
               disabled={saving}
@@ -539,13 +609,14 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
             { id: 'metadata', label: 'Author & Metadata' },
             { id: 'seo', label: '🎯 SEO & Ranking Analyzer' },
             { id: 'geo', label: '🤖 GEO (AI Search)' },
+            { id: 'schema', label: '📋 Custom Schema (JSON-LD)' },
             { id: 'preview', label: 'Live Preview' }
           ].map((tab) => (
             <button
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id as any)}
-              className={`px-4 py-2.5 text-xs font-bold rounded-t-xl transition-colors whitespace-nowrap ${
+              className={`px-4 py-2.5 text-xs font-bold rounded-t-xl transition-colors whitespace-nowrap cursor-pointer ${
                 activeTab === tab.id
                   ? 'bg-white border-t border-x border-slate-200 text-blue-600 shadow-2xs'
                   : 'text-slate-500 hover:text-slate-900'
@@ -1034,36 +1105,160 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
           </div>
         )}
 
-        {/* TAB 4: PREVIEW */}
-        {activeTab === 'preview' && (
-          <div className="bg-white p-5 sm:p-8 rounded-2xl border border-slate-200 shadow-2xs space-y-6">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Live Reader View Preview</span>
-              <span className="px-2.5 py-1 bg-emerald-50 text-emerald-700 rounded-lg text-xs font-semibold">
-                {formData.category}
-              </span>
-            </div>
+        {/* TAB 5: CUSTOM SCHEMA (JSON-LD) */}
+        {activeTab === 'schema' && (() => {
+          const trimmedSchema = formData.customJsonLd.trim();
+          let schemaStatus: 'auto' | 'valid' | 'invalid' = 'auto';
+          let schemaErrorMsg = '';
+          if (trimmedSchema) {
+            try {
+              JSON.parse(trimmedSchema);
+              schemaStatus = 'valid';
+            } catch (e: any) {
+              schemaStatus = 'invalid';
+              schemaErrorMsg = e?.message || 'Invalid JSON syntax';
+            }
+          }
 
-            <article className="space-y-4 max-w-2xl mx-auto">
-              <h1 className="text-xl sm:text-3xl font-black text-slate-900 tracking-tight leading-tight">
-                {formData.title || 'Untitled Article'}
-              </h1>
-              <p className="text-sm text-slate-600 font-medium leading-relaxed">
-                {formData.excerpt || 'Article summary preview...'}
-              </p>
+          const insertStarterSchema = () => {
+            const sample = {
+              '@context': 'https://schema.org',
+              '@type': 'Article',
+              headline: formData.title || 'Your Article Title',
+              description: formData.seoDescription || formData.excerpt || 'Short article description',
+              image: formData.coverImage ? [formData.coverImage] : ['https://nidpik.com/og-image.jpg'],
+              author: {
+                '@type': 'Person',
+                name: authors.find((a) => a.id === formData.authorId)?.name || 'NIDPIK Editorial Team'
+              },
+              publisher: {
+                '@type': 'Organization',
+                name: 'NIDPIK',
+                url: 'https://nidpik.com'
+              }
+            };
+            setFormData({ ...formData, customJsonLd: JSON.stringify(sample, null, 2) });
+          };
 
-              {formData.coverImage && (
-                <div className="aspect-video rounded-2xl overflow-hidden bg-slate-100 border border-slate-200">
-                  <img src={sanitizeImageSrc(formData.coverImage, '')} alt="Cover" className="w-full h-full object-cover" />
+          return (
+            <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                <div>
+                  <h2 className="text-sm font-black text-slate-900">
+                    Custom Schema.org JSON-LD Override (Optional)
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    খালি রাখলে প্রতিটি আর্টিকেলের টাইটেল, ডেসক্রিপশন, তারিখ ও GEO FAQ অনুযায়ী অটোমেটিক{' '}
+                    <span className="font-semibold text-slate-700">Article</span> ও{' '}
+                    <span className="font-semibold text-slate-700">FAQPage</span> JSON-LD জেনারেট হবে। নির্দিষ্ট পোস্টের জন্য কাস্টম স্কিমা দিতে চাইলে নিচে JSON পেস্ট করুন।
+                  </p>
                 </div>
-              )}
-
-              <div className="pt-4 border-t border-slate-100">
-                <ArticleContentRenderer content={formData.content || '<p>No content written yet...</p>'} />
+                <div className="flex items-center gap-2 shrink-0">
+                  {schemaStatus === 'auto' && (
+                    <span className="px-2.5 py-1 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg text-[11px] font-bold">
+                      Auto Article + FAQPage Active
+                    </span>
+                  )}
+                  {schemaStatus === 'valid' && (
+                    <span className="px-2.5 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg text-[11px] font-bold flex items-center gap-1">
+                      <CheckCircle className="w-3.5 h-3.5" />
+                      Valid Custom JSON-LD
+                    </span>
+                  )}
+                  {schemaStatus === 'invalid' && (
+                    <span className="px-2.5 py-1 bg-rose-50 text-rose-700 border border-rose-200 rounded-lg text-[11px] font-bold flex items-center gap-1">
+                      <AlertCircle className="w-3.5 h-3.5" />
+                      Invalid JSON
+                    </span>
+                  )}
+                </div>
               </div>
-            </article>
-          </div>
-        )}
+
+              <div className="flex items-center flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={insertStarterSchema}
+                  className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                >
+                  Insert Starter Article Schema
+                </button>
+                {trimmedSchema && (
+                  <button
+                    type="button"
+                    onClick={() => setFormData({ ...formData, customJsonLd: '' })}
+                    className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                  >
+                    Clear &amp; Revert to Auto Schema
+                  </button>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-bold text-slate-700 block">
+                  Custom JSON-LD Payload (without &lt;script&gt; tags)
+                </label>
+                <textarea
+                  rows={14}
+                  value={formData.customJsonLd}
+                  onChange={(e) => setFormData({ ...formData, customJsonLd: e.target.value })}
+                  placeholder={`{\n  "@context": "https://schema.org",\n  "@type": "Article",\n  "headline": "..."\n}`}
+                  spellCheck={false}
+                  className="w-full px-4 py-3 bg-slate-900 text-emerald-300 font-mono text-xs rounded-xl border border-slate-700 focus:outline-none focus:border-blue-500 leading-relaxed"
+                />
+                {schemaStatus === 'invalid' && (
+                  <p className="text-xs font-semibold text-rose-600 flex items-center gap-1.5">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>JSON Syntax Error: {schemaErrorMsg}</span>
+                  </p>
+                )}
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* TAB 6: PREVIEW */}
+        {activeTab === 'preview' && (() => {
+          const previewTocTree = extractTableOfContentsTree(formData.content, formData.title);
+          return (
+            <div className="bg-white p-5 sm:p-8 rounded-2xl border border-slate-200 shadow-2xs space-y-6">
+              <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Live Reader View Preview</span>
+                <span className="px-2.5 py-1 bg-emerald-50 text-emerald-700 rounded-lg text-xs font-semibold">
+                  {formData.category}
+                </span>
+              </div>
+
+              <article className="space-y-5 max-w-2xl mx-auto">
+                <h1 className="text-xl sm:text-3xl font-black text-slate-900 tracking-tight leading-tight">
+                  {formData.title || 'Untitled Article'}
+                </h1>
+                <p className="text-sm text-slate-600 font-medium leading-relaxed">
+                  {formData.excerpt || 'Article summary preview...'}
+                </p>
+
+                {formData.coverImage && (
+                  <div className="aspect-video rounded-2xl overflow-hidden bg-slate-100 border border-slate-200">
+                    <img src={sanitizeImageSrc(formData.coverImage, '')} alt="Cover" className="w-full h-full object-cover" />
+                  </div>
+                )}
+
+                {/* TABLE OF CONTENTS PREVIEW */}
+                {previewTocTree.length > 0 ? (
+                  <TableOfContents content={formData.content} articleTitle={formData.title} />
+                ) : (
+                  <div className="px-4 py-3 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 text-xs text-slate-500">
+                    <span className="font-bold text-slate-700">Table of Contents:</span> আর্টিকেলের মধ্যে{' '}
+                    <span className="font-semibold text-slate-700">Heading (H2 / H3)</span> যোগ করলে এখানে এবং লাইভ পোস্টে অটোমেটিক Table of Contents চলে আসবে।
+                  </div>
+                )}
+
+                <div className="pt-4 border-t border-slate-100">
+                  <ArticleContentRenderer content={formData.content || '<p>No content written yet...</p>'} />
+                </div>
+              </article>
+            </div>
+          );
+        })()}
       </div>
     </AdminLayout>
   );

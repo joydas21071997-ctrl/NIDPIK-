@@ -485,7 +485,11 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ slug }) =>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify(structuredSchemas.length === 1 ? structuredSchemas[0] : structuredSchemas).replace(/</g, '\\u003c')
+          __html: JSON.stringify(
+            Array.isArray(structuredSchemas) && structuredSchemas.length === 1
+              ? structuredSchemas[0]
+              : structuredSchemas
+          ).replace(/</g, '\\u003c')
         }}
       />
 
