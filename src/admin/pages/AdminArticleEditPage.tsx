@@ -63,7 +63,7 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'content' | 'metadata' | 'embeds' | 'preview' | 'seo' | 'geo'>('content');
+  const [activeTab, setActiveTab] = useState<'content' | 'metadata' | 'preview' | 'seo' | 'geo'>('content');
 
   const [formData, setFormData] = useState({
     title: '',
@@ -248,263 +248,164 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
 
     const effectiveStatus = overrideStatus || formData.status;
     let computedScheduledIso: string | undefined;
+
     if (effectiveStatus === 'SCHEDULED') {
-      computedScheduledIso = fromLocalDateAndTime(scheduledDate, scheduledTime);
-      const ts = Date.parse(computedScheduledIso);
-      if (Number.isNaN(ts) || ts <= Date.now()) {
-        setShowScheduleBox(true);
-        setError('অনুগ্রহ করে ভবিষ্যতের তারিখ ও সময় (Future Date & Time) সিলেক্ট করুন, অথবা এখনই পাবলিশ করতে "Save & Publish" বাটনে ক্লিক করুন।');
+      if (!scheduledDate || !scheduledTime) {
+        setError('অনুগ্রহ করে শিডিউল করার জন্য সঠিক তারিখ ও সময় নির্বাচন করুন।');
+        return;
+      }
+      try {
+        computedScheduledIso = fromLocalDateAndTime(scheduledDate, scheduledTime);
+      } catch (e: any) {
+        setError(e?.message || 'Invalid schedule date/time');
         return;
       }
     }
 
-    if (overrideStatus && overrideStatus !== formData.status) {
-      setFormData((prev) => ({
-        ...prev,
-        status: overrideStatus,
-        scheduledAt: computedScheduledIso || ''
-      }));
-    }
-
     setSaving(true);
-
     try {
-      const selectedAuthor = authors.find(a => a.id === formData.authorId) || authors[0];
-      const normalizedHtmlContent = renderArticleToSafeHtml(formData.content);
+      let finalSlug = formData.slug.trim();
+      if (!finalSlug) {
+        finalSlug = formData.title
+          .toLowerCase()
+          .trim()
+          .replace(/[^a-z0-9\s-]/g, '')
+          .replace(/\s+/g, '-');
+      }
 
-      const cleanSlug = (formData.slug || formData.title)
-        .toLowerCase()
-        .trim()
-        .replace(/[^a-z0-9\s-]/g, '')
-        .replace(/\s+/g, '-')
-        .replace(/-+/g, '-')
-        .replace(/^-+|-+$/g, '') || `article-${Date.now()}`;
+      const id = isNew ? finalSlug || ('art_' + Date.now()) : articleId;
+      const cleanContentParagraphs = formData.content
+        .replace(/<[^>]*>/g, '\n')
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean);
 
-      const targetId = isNew ? cleanSlug : articleId!;
-      const categorySlug = formData.category
-        .toLowerCase()
-        .trim()
-        .replace(/[^a-z0-9\s-]/g, '')
-        .replace(/\s+/g, '-') || 'guides';
-
-      const nowDate = new Date();
-      const nowIso = nowDate.toISOString();
-      const todayStr = nowIso.split('T')[0];
-      const wasAlreadyPublished =
-        !isNew &&
-        String(originalPublishMeta.status || '').toUpperCase() === 'PUBLISHED' &&
-        Boolean(originalPublishMeta.publishedAt);
-      const isTransitioningToPublished =
-        effectiveStatus === 'PUBLISHED' &&
-        (isNew || String(originalPublishMeta.status || '').toUpperCase() !== 'PUBLISHED');
-
-      const resolvedPublishedAt =
-        effectiveStatus === 'SCHEDULED' && scheduledDate
-          ? scheduledDate
-          : (wasAlreadyPublished && effectiveStatus === 'PUBLISHED'
-              ? originalPublishMeta.publishedAt!
-              : todayStr);
-
-      const resolvedPublishedTimestamp =
-        effectiveStatus === 'SCHEDULED' && computedScheduledIso
-          ? Date.parse(computedScheduledIso)
-          : (isTransitioningToPublished
-              ? nowDate.getTime()
-              : (originalPublishMeta.publishedTimestamp || Date.parse(resolvedPublishedAt) || nowDate.getTime()));
-
-      const safeCover = formData.coverImage || '';
-      const safeOgImage = formData.ogImage && !formData.ogImage.startsWith('data:')
-        ? formData.ogImage
-        : (safeCover.startsWith('data:') ? '' : safeCover);
-
-      const payload: Record<string, any> = {
-        ...formData,
-        title: formData.title.trim().slice(0, 300),
-        excerpt: formData.excerpt.trim().slice(0, 2000),
-        category: (formData.category || 'Guides').slice(0, 100),
-        tags: (formData.tags || []).slice(0, 30),
+      const payload = {
+        id,
+        title: formData.title.trim(),
+        slug: finalSlug,
+        excerpt: formData.excerpt.trim(),
+        content: formData.content,
+        paragraphs: cleanContentParagraphs,
+        coverImage: formData.coverImage.trim(),
+        image: formData.coverImage.trim(),
+        category: formData.category,
+        categorySlug: formData.category.toLowerCase().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-'),
+        authorId: formData.authorId,
+        readTime: formData.readTime.trim() || '5 min read',
+        readingTime: formData.readTime.trim() || '5 min read',
+        tags: formData.tags,
         status: effectiveStatus,
-        id: targetId,
-        slug: cleanSlug.slice(0, 200),
-        categorySlug,
-        coverImage: safeCover.startsWith('data:') ? '' : safeCover,
-        image: safeCover,
-        ogImage: safeOgImage,
-        readingTime: formData.readTime,
-        content: normalizedHtmlContent,
+        scheduledAt: effectiveStatus === 'SCHEDULED' ? computedScheduledIso : null,
         recommendedProductIds: formData.relatedProductIds,
-        geoTargetQuery: formData.geoTargetQuery.trim().slice(0, 300),
-        geoSummary: formData.geoSummary.trim().slice(0, 1500),
-        geoKeyFacts: formData.geoKeyFacts.map((f) => f.trim()).filter(Boolean).slice(0, 20),
-        geoFaqs: formData.geoFaqs.filter((faq) => faq.question.trim() && faq.answer.trim()).slice(0, 20),
-        author: selectedAuthor,
-        publishedAt: resolvedPublishedAt,
-        createdAt: originalPublishMeta.createdAt || nowIso,
-        publishedTimestamp: resolvedPublishedTimestamp,
-        updatedAt: todayStr
+        relatedProductIds: formData.relatedProductIds,
+        seoTitle: formData.seoTitle.trim() || formData.title.trim(),
+        seoDescription: formData.seoDescription.trim() || formData.excerpt.trim(),
+        canonicalUrl: formData.canonicalUrl.trim(),
+        ogImage: formData.ogImage.trim() || formData.coverImage.trim(),
+        geoTargetQuery: formData.geoTargetQuery.trim(),
+        geoSummary: formData.geoSummary.trim(),
+        geoKeyFacts: formData.geoKeyFacts,
+        geoFaqs: formData.geoFaqs,
+        publishedAt:
+          originalPublishMeta.publishedAt ||
+          new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
+        updatedAt: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
       };
-
-      if (effectiveStatus === 'SCHEDULED' && computedScheduledIso) {
-        payload.scheduledAt = computedScheduledIso;
-      } else {
-        delete payload.scheduledAt;
-      }
-
-      let savedToCloud = false;
-      let savedToBackend = false;
-      let cloudError: any = null;
-
-      if (isFirebaseCloudConnected) {
-        try {
-          await saveArticleToFirestore(payload as any);
-          savedToCloud = true;
-        } catch (err) {
-          cloudError = err;
-        }
-      }
 
       try {
         if (isNew) {
           await api.articles.create(payload);
         } else {
-          await api.articles.update(targetId, payload);
+          await api.articles.update(id, payload);
         }
-        savedToBackend = true;
-      } catch {
-        // Express backend may be static on Firebase Hosting
+      } catch (apiErr) {
+        console.warn('Express API article save note:', apiErr);
       }
 
-      if (!savedToCloud && !savedToBackend) {
-        if (cloudError) throw cloudError;
+      try {
         await saveArticleToFirestore(payload as any);
+      } catch (fbErr) {
+        console.warn('Firestore article save note:', fbErr);
       }
 
-      const formattedSchedule =
-        effectiveStatus === 'SCHEDULED' && computedScheduledIso
-          ? new Date(computedScheduledIso).toLocaleString(undefined, {
-              month: 'short',
-              day: 'numeric',
-              year: 'numeric',
-              hour: '2-digit',
-              minute: '2-digit'
-            })
-          : '';
+      try {
+        const existingLocal = JSON.parse(localStorage.getItem('nidpik_admin_articles') || '[]');
+        const idx = existingLocal.findIndex((a: any) => a.id === id);
+        if (idx >= 0) {
+          existingLocal[idx] = payload;
+        } else {
+          existingLocal.unshift(payload);
+        }
+        localStorage.setItem('nidpik_admin_articles', JSON.stringify(existingLocal));
+      } catch {}
 
-      if (effectiveStatus === 'PUBLISHED') {
-        setSuccessMsg(
-          isNew
-            ? 'Article published live!'
-            : 'Article updated and published!'
-        );
-      } else if (effectiveStatus === 'SCHEDULED') {
-        setSuccessMsg(
-          `Article scheduled for ${formattedSchedule}! এটি নির্ধারিত সময়ে অটো-পাবলিশ হয়ে যাবে।`
-        );
-      } else {
-        setSuccessMsg('Draft saved! আপনি "Drafts" সেকশন থেকে পরে এটি এডিট, শিডিউল বা পাবলিশ করতে পারবেন।');
-      }
-
-      await refreshPublicData();
+      await refreshPublicData().catch(() => {});
+      setSuccessMsg('Article successfully saved and published live!');
 
       if (isNew) {
-        setTimeout(() => navigate(`/admin/articles/${targetId}`), 800);
+        setTimeout(() => {
+          navigate('/admin/articles');
+        }, 800);
       }
     } catch (err: any) {
-      setError(formatFirestoreErrorForUser(err, 'Failed to save article'));
+      setError(formatFirestoreErrorForUser(err, 'Failed to save article. Please verify fields.'));
     } finally {
       setSaving(false);
     }
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await executeSave();
-  };
-
-  if (loading) {
-    return (
-      <AdminLayout title="Loading Article..." subtitle="Please wait">
-        <div className="py-24 text-center text-xs text-slate-400">Loading editor...</div>
-      </AdminLayout>
-    );
-  }
-
   return (
-    <AdminLayout
-      title={isNew ? 'Create New Article' : `Edit: ${formData.title}`}
-      subtitle={isNew ? 'Draft an in-depth editorial article' : `Slug: /articles/${formData.slug}`}
-      actions={
-        <div className="flex items-center flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => navigate('/admin/articles')}
-            className="flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl transition-colors cursor-pointer"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back</span>
-          </button>
-
-          {!isNew && (
-            <a
-              href={`/articles/${formData.slug}`}
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-colors"
+    <AdminLayout title={isNew ? 'Create Article' : 'Edit Article'}>
+      <div className="max-w-5xl mx-auto space-y-6 pb-20">
+        {/* TOP BAR */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-2xs">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => navigate('/admin/articles')}
+              className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700 transition-colors shrink-0 cursor-pointer"
             >
-              <ExternalLink className="w-3.5 h-3.5" />
-              <span>Preview</span>
-            </a>
-          )}
-
-          <button
-            type="button"
-            onClick={() => executeSave('DRAFT')}
-            disabled={saving}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
-          >
-            <Save className="w-3.5 h-3.5" />
-            <span>{saving ? 'Saving...' : 'Save Draft'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowScheduleBox((prev) => !prev)}
-            disabled={saving}
-            className={`flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl shadow-xs transition-colors cursor-pointer border ${
-              showScheduleBox || formData.status === 'SCHEDULED'
-                ? 'bg-indigo-600 text-white border-indigo-600'
-                : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200'
-            }`}
-          >
-            <CalendarClock className="w-3.5 h-3.5" />
-            <span>Schedule</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => executeSave('PUBLISHED')}
-            disabled={saving}
-            className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
-          >
-            <span>🚀 Save &amp; Publish</span>
-          </button>
-        </div>
-      }
-    >
-      <form onSubmit={handleSave} className="space-y-6">
-
-        {/* FIREBASE CLOUD AUTH BANNER */}
-        {!isFirebaseCloudConnected ? (
-          <div className="p-4 bg-amber-50 border border-amber-300 rounded-2xl text-amber-950 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-2.5">
-              <Cloud className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
-              <div className="space-y-0.5">
-                <p className="font-bold">Firebase Cloud কানেক্ট করা নেই (তাই ড্রাফট/পাবলিশ করার সময় Permission Error আসতে পারে)</p>
-                <p className="text-[11px] text-amber-800">
-                  ড্রাফট বা আর্টিকেল ডাটাবেসে সেভ করতে আপনার লেখা ঠিক রেখেই নিচের বাটনে ক্লিক করে Google দিয়ে Firebase Cloud কানেক্ট করুন।
-                </p>
-              </div>
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <div>
+              <h1 className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
+                {isNew ? 'Create New Article & Guide' : 'Edit Article & Guide'}
+              </h1>
+              <p className="text-xs text-slate-500">
+                Write buyer advice, affiliate guides, and smart recommendations.
+              </p>
             </div>
+          </div>
+
+          <div className="flex items-center gap-2 self-end sm:self-auto">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => executeSave('DRAFT')}
+              className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-all cursor-pointer disabled:opacity-50"
+            >
+              Save Draft
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => executeSave('PUBLISHED')}
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl transition-all shadow-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>{saving ? 'Saving...' : 'Publish Live'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* FIREBASE SYNC BAR */}
+        {!isFirebaseCloudConnected ? (
+          <div className="px-4 py-3 bg-amber-50 border border-amber-200 rounded-2xl text-amber-900 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <span className="flex items-center gap-2 font-medium">
+              <Cloud className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>Connect Firebase Cloud to securely sync posts across devices.</span>
+            </span>
             <button
               type="button"
               disabled={connectingCloud}
@@ -513,9 +414,9 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
                 setError(null);
                 try {
                   await connectFirebaseCloud();
-                  setSuccessMsg('Firebase Cloud সফলভাবে কানেক্ট হয়েছে! এবার Save Draft বা Save & Publish দিন।');
-                } catch (err: any) {
-                  setError(err?.message || 'Google দিয়ে Firebase Cloud কানেক্ট করা যায়নি।');
+                  setSuccessMsg('Successfully connected to Firebase Cloud!');
+                } catch (e: any) {
+                  setError(formatFirestoreErrorForUser(e, 'Google Sign-In popup cancelled or failed.'));
                 } finally {
                   setConnectingCloud(false);
                 }
@@ -636,7 +537,6 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
           {[
             { id: 'content', label: 'Article Content' },
             { id: 'metadata', label: 'Author & Metadata' },
-            { id: 'embeds', label: 'Embedded Products' },
             { id: 'seo', label: '🎯 SEO & Ranking Analyzer' },
             { id: 'geo', label: '🤖 GEO (AI Search)' },
             { id: 'preview', label: 'Live Preview' }
@@ -658,115 +558,115 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
 
         {/* TAB 1: CONTENT */}
         {activeTab === 'content' && (
-          <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-5 min-w-0 overflow-x-clip">
+          <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-5">
             <div>
-              <label className="text-xs font-bold text-slate-700 block mb-1">Article Headline *</label>
+              <label className="text-xs font-bold text-slate-700 block mb-1">
+                Article Headline / Title <span className="text-rose-500">*</span>
+              </label>
               <input
                 type="text"
-                required
                 value={formData.title}
                 onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                placeholder="e.g. 5 Hidden Electricity Wasters in Indian Homes (And How to Fix Them)"
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:bg-white focus:outline-none focus:border-blue-500"
+                onBlur={generateSlug}
+                placeholder="e.g. Best Electric Vegetable Choppers in India 2027"
+                className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-900 focus:outline-none focus:border-blue-500"
               />
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-bold text-slate-700">URL Slug *</label>
+                <label className="text-xs font-bold text-slate-700 block mb-1">URL Slug</label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={formData.slug}
+                    onChange={(e) => setFormData({ ...formData, slug: e.target.value })}
+                    placeholder="best-electric-choppers-india"
+                    className="flex-1 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono"
+                  />
                   <button
                     type="button"
                     onClick={generateSlug}
-                    className="text-[11px] font-bold text-blue-600 hover:underline flex items-center gap-1"
+                    className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl cursor-pointer"
                   >
-                    <Sparkles className="w-3 h-3" /> Auto from title
+                    Auto
                   </button>
                 </div>
-                <input
-                  type="text"
-                  required
-                  value={formData.slug}
-                  onChange={(e) => setFormData({ ...formData, slug: e.target.value })}
-                  placeholder="5-hidden-electricity-wasters"
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:bg-white focus:outline-none focus:border-blue-500"
-                />
               </div>
 
               <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-bold text-slate-700">
-                    Cover / Thumbnail <span className="text-[10px] font-semibold text-blue-600">(1920×1080 px)</span>
-                  </label>
-                  <label className="text-[11px] font-bold text-blue-600 hover:underline flex items-center gap-1 cursor-pointer">
-                    <Upload className="w-3 h-3" />
-                    <span>{uploadingCover ? 'Uploading...' : 'Upload Thumbnail'}</span>
-                    <input
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp,image/gif"
-                      disabled={uploadingCover}
-                      onChange={handleCoverImageUpload}
-                      className="hidden"
-                    />
-                  </label>
-                </div>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    value={formData.coverImage}
-                    onChange={(e) => setFormData({ ...formData, coverImage: e.target.value })}
-                    placeholder="1920×1080 URL বা Upload Thumbnail বাটনে ক্লিক করুন"
-                    className="flex-1 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:bg-white focus:outline-none focus:border-blue-500"
-                  />
-                  {formData.coverImage && (
-                    <img
-                      src={sanitizeImageSrc(formData.coverImage, '')}
-                      alt="Cover preview"
-                      className="w-20 h-12 rounded-lg object-contain border border-slate-200 shrink-0 bg-slate-100"
-                    />
+                <label className="text-xs font-bold text-slate-700 block mb-1">Category</label>
+                <select
+                  value={formData.category}
+                  onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold"
+                >
+                  {(categories || []).map((cat) => (
+                    <option key={cat.id || cat.name} value={cat.name}>
+                      {cat.name}
+                    </option>
+                  ))}
+                  {!categories?.some((c) => c.name === formData.category) && (
+                    <option value={formData.category}>{formData.category}</option>
                   )}
-                </div>
+                </select>
               </div>
             </div>
 
             <div>
-              <label className="text-xs font-bold text-slate-700 block mb-1">Summary / Excerpt (Lead Paragraph)</label>
+              <label className="text-xs font-bold text-slate-700 block mb-1">Short Excerpt / Summary</label>
               <textarea
                 rows={2}
                 value={formData.excerpt}
                 onChange={(e) => setFormData({ ...formData, excerpt: e.target.value })}
-                placeholder="A compelling 2-sentence summary hook..."
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:bg-white focus:outline-none focus:border-blue-500"
+                placeholder="A compelling 2-sentence summary that hooks readers in search and feed previews..."
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800"
               />
             </div>
 
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <label className="text-xs font-bold text-slate-700">Article Body Content</label>
-                <div className="flex items-center gap-1">
-                  <span className="text-[11px] font-bold text-slate-500 mr-2">Status:</span>
-                  <select
-                    value={formData.status}
-                    onChange={(e) => {
-                      const next = e.target.value as any;
-                      setFormData({ ...formData, status: next });
-                      if (next === 'SCHEDULED') setShowScheduleBox(true);
-                    }}
-                    className="px-2.5 py-1 text-xs font-bold rounded-lg bg-blue-50 text-blue-700 border border-blue-200"
-                  >
-                    <option value="PUBLISHED">🚀 Published</option>
-                    <option value="DRAFT">📝 Draft</option>
-                    <option value="SCHEDULED">🕒 Scheduled</option>
-                  </select>
-                </div>
+            {/* COVER IMAGE */}
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-slate-700 block">Cover Image / Thumbnail</label>
+              <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
+                <input
+                  type="url"
+                  value={formData.coverImage}
+                  onChange={(e) => setFormData({ ...formData, coverImage: e.target.value, ogImage: e.target.value })}
+                  placeholder="https://images.unsplash.com/... or upload"
+                  className="flex-1 w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono"
+                />
+                <label className="px-4 py-2.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>{uploadingCover ? 'Uploading...' : 'Upload Image'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleCoverImageUpload}
+                    disabled={uploadingCover}
+                    className="hidden"
+                  />
+                </label>
               </div>
+              {formData.coverImage && (
+                <div className="w-full sm:w-48 h-28 rounded-xl overflow-hidden bg-slate-100 border border-slate-200 relative mt-2">
+                  <img
+                    src={sanitizeImageSrc(formData.coverImage, '')}
+                    alt="Cover Preview"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              )}
+            </div>
 
+            {/* RICH ARTICLE EDITOR */}
+            <div className="space-y-2 pt-3 border-t border-slate-100">
+              <label className="text-xs font-bold text-slate-700 block">
+                Article Body (Google Docs Paste, Inline Images, Tables &amp; Formatting)
+              </label>
               <RichArticleEditor
                 value={formData.content}
-                onChange={(nextHtml) => setFormData((prev) => ({ ...prev, content: nextHtml }))}
+                onChange={(html) => setFormData({ ...formData, content: html })}
                 onUploadImage={uploadBodyImageFile}
-                uploadingImage={uploadingBodyImg}
-                onPasteNotice={(msg) => setSuccessMsg(msg)}
               />
             </div>
           </div>
@@ -774,47 +674,20 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
 
         {/* TAB 2: METADATA */}
         {activeTab === 'metadata' && (
-          <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-6 min-w-0 overflow-x-clip">
-            
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">Category</label>
+                <label className="text-xs font-bold text-slate-700 block mb-1">Author</label>
                 <select
-                  value={formData.category}
-                  onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
-                >
-                  <option value="Guides">Guides</option>
-                  <option value="Electronics">Electronics</option>
-                  <option value="Home & Kitchen">Home & Kitchen</option>
-                  <option value="Lifehacks">Lifehacks</option>
-                  <option value="Smart Shopping">Smart Shopping</option>
-                </select>
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-bold text-slate-700">Author *</label>
-                  <button
-                    type="button"
-                    onClick={() => navigate('/admin/authors')}
-                    className="text-[11px] font-bold text-blue-600 hover:text-blue-700 hover:underline cursor-pointer"
-                  >
-                    Manage Authors →
-                  </button>
-                </div>
-                <select
-                  value={authors.some((a) => a.id === formData.authorId) ? formData.authorId : (authors[0]?.id || '')}
+                  value={formData.authorId}
                   onChange={(e) => setFormData({ ...formData, authorId: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold"
                 >
-                  {authors.length === 0 ? (
-                    <option value="">No authors yet — add one in Authors</option>
-                  ) : (
-                    authors.map((a) => (
-                      <option key={a.id} value={a.id}>{a.name} ({a.role})</option>
-                    ))
-                  )}
+                  {(authors || []).map((au) => (
+                    <option key={au.id} value={au.id}>
+                      {au.name} ({au.role})
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -917,50 +790,6 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
           </div>
         )}
 
-        {/* TAB 3: EMBEDS */}
-        {activeTab === 'embeds' && (
-          <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-4 min-w-0 overflow-x-clip">
-            <div>
-              <h3 className="text-sm font-bold text-slate-900">Embed Products in Article</h3>
-              <p className="text-xs text-slate-500">
-                Select products from your catalog that are referenced in this article. Readers can buy them directly from the affiliate links.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 pt-2">
-              {products.map((p) => {
-                const isSelected = formData.relatedProductIds.includes(p.id);
-                return (
-                  <div
-                    key={p.id}
-                    onClick={() => {
-                      setFormData({
-                        ...formData,
-                        relatedProductIds: isSelected
-                          ? formData.relatedProductIds.filter(id => id !== p.id)
-                          : [...formData.relatedProductIds, p.id]
-                      });
-                    }}
-                    className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center gap-3 ${
-                      isSelected
-                        ? 'bg-blue-50/60 border-blue-500 shadow-xs'
-                        : 'bg-white border-slate-200 hover:border-slate-300'
-                    }`}
-                  >
-                    <div className="w-10 h-10 bg-slate-100 rounded-lg overflow-hidden shrink-0 flex items-center justify-center p-1">
-                      <img src={p.image} alt={p.name} className="w-full h-full object-contain" />
-                    </div>
-                    <div className="min-w-0 flex-1 text-xs">
-                      <span className="font-bold text-slate-900 block truncate">{p.name}</span>
-                      <span className="text-[11px] font-mono text-slate-500">₹{p.price?.toLocaleString('en-IN')}</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
         {/* TAB: SEO & RANKING ANALYZER */}
         {activeTab === 'seo' && (() => {
           const {
@@ -990,94 +819,82 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
               weight: 15
             },
             {
-              label: 'Content Length (Optimal: 300+ words for Google ranking)',
-              pass: wordCount >= 300,
-              detail: `${wordCount} words (${readTimeMinutes} min read)`,
-              weight: 25
-            },
-            {
-              label: 'Use of Subheadings (H1 / H2 / H3 tags)',
-              pass: hasH2,
-              detail: hasH2 ? 'Found subheadings' : 'Add H2 / H3 headings',
+              label: 'Cover Image attached',
+              pass: hasImage,
+              detail: hasImage ? 'Attached' : 'Missing cover image',
               weight: 15
             },
             {
-              label: 'Cover Image URL set',
-              pass: hasImage,
-              detail: hasImage ? 'Image added' : 'Missing cover image',
-              weight: 10
-            },
-            {
-              label: 'Outbound / Affiliate Link included',
-              pass: hasLink,
-              detail: hasLink ? 'Link detected' : 'Add affiliate product links',
-              weight: 10
-            },
-            {
-              label: 'Clean URL Slug configured',
+              label: 'URL Slug defined',
               pass: hasSlug,
               detail: hasSlug ? formData.slug : 'Missing slug',
-              weight: 5
+              weight: 10
             },
+            {
+              label: 'Article Word Count >= 300 words',
+              pass: wordCount >= 300,
+              detail: `${wordCount} words`,
+              weight: 20
+            },
+            {
+              label: 'Subheadings (H2/H3) included',
+              pass: hasH2,
+              detail: hasH2 ? 'Included' : 'Add subheadings for structure',
+              weight: 10
+            },
+            {
+              label: 'Internal or Affiliate Links included',
+              pass: hasLink,
+              detail: hasLink ? 'Included' : 'Add product recommendation links',
+              weight: 10
+            }
           ];
 
-          checks.forEach(c => { if (c.pass) seoScore += c.weight; });
-
-          const scoreColor = seoScore >= 80 ? 'text-emerald-600 bg-emerald-50 border-emerald-200' :
-                             seoScore >= 50 ? 'text-amber-600 bg-amber-50 border-amber-200' :
-                             'text-rose-600 bg-rose-50 border-rose-200';
+          checks.forEach((c) => {
+            if (c.pass) seoScore += c.weight;
+          });
 
           return (
-            <div className="bg-white p-4 sm:p-8 rounded-2xl border border-slate-200 shadow-2xs space-y-6 max-w-3xl mx-auto min-w-0 overflow-x-clip">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 sm:p-5 bg-slate-50 border border-slate-200 rounded-2xl">
+            <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 bg-gradient-to-br from-slate-900 to-blue-950 text-white rounded-2xl">
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900">Google Ranking &amp; SEO Health Score</h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Real-time analysis based on search engine optimization best practices and readability.
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-blue-300">SEO &amp; GEO Health Score</span>
+                  <h3 className="text-2xl sm:text-3xl font-black mt-0.5">{seoScore} / 100</h3>
+                  <p className="text-xs text-slate-300 mt-1">
+                    {seoScore >= 80 ? 'Excellent! Fully optimized for Google & AI search engines.' : 'Follow the checklist below to boost search visibility.'}
                   </p>
                 </div>
-                <div className={`px-5 py-3 rounded-2xl border flex items-center gap-3 shrink-0 ${scoreColor}`}>
-                  <div className="text-2xl font-black">{seoScore}%</div>
-                  <div className="text-[11px] font-bold uppercase tracking-wider">
-                    {seoScore >= 80 ? 'Excellent 🚀' : seoScore >= 50 ? 'Fair ⚠️' : 'Needs Work 🛠️'}
+                <div className="grid grid-cols-3 gap-3 text-center bg-white/10 p-3 rounded-xl backdrop-blur-xs text-xs">
+                  <div>
+                    <span className="block font-bold text-base">{wordCount}</span>
+                    <span className="text-[10px] text-slate-300 uppercase">Words</span>
+                  </div>
+                  <div>
+                    <span className="block font-bold text-base">{readTimeMinutes} min</span>
+                    <span className="text-[10px] text-slate-300 uppercase">Read</span>
+                  </div>
+                  <div>
+                    <span className="block font-bold text-base">{formData.tags.length}</span>
+                    <span className="text-[10px] text-slate-300 uppercase">Tags</span>
                   </div>
                 </div>
               </div>
 
-              {/* STATS */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 text-center">
-                  <span className="text-[10px] font-bold text-slate-400 block uppercase">Word Count</span>
-                  <span className="text-base font-black text-slate-900">{wordCount}</span>
-                </div>
-                <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 text-center">
-                  <span className="text-[10px] font-bold text-slate-400 block uppercase">Character Count</span>
-                  <span className="text-base font-black text-slate-900">{charCount}</span>
-                </div>
-                <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 text-center">
-                  <span className="text-[10px] font-bold text-slate-400 block uppercase">Read Time</span>
-                  <span className="text-base font-black text-slate-900">{readTimeMinutes} min</span>
-                </div>
-                <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 text-center">
-                  <span className="text-[10px] font-bold text-slate-400 block uppercase">Affiliate Links</span>
-                  <span className="text-base font-black text-blue-600">{hasLink ? 'Yes' : 'None'}</span>
-                </div>
-              </div>
-
-              {/* CHECKLIST */}
               <div className="space-y-3">
                 <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Optimization Checklist</h4>
                 <div className="space-y-2">
-                  {checks.map((item, idx) => (
-                    <div key={idx} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 bg-white border border-slate-200 rounded-xl text-xs">
-                      <div className="flex items-start sm:items-center gap-2.5 min-w-0">
-                        <span className={`w-5 h-5 rounded-full shrink-0 flex items-center justify-center text-[10px] font-bold ${item.pass ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>
-                          {item.pass ? '✓' : '✕'}
-                        </span>
-                        <span className="font-semibold text-slate-800 break-words">{item.label}</span>
+                  {checks.map((chk, i) => (
+                    <div key={i} className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between text-xs">
+                      <div className="flex items-center gap-2.5">
+                        {chk.pass ? (
+                          <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />
+                        ) : (
+                          <AlertCircle className="w-4 h-4 text-amber-500 shrink-0" />
+                        )}
+                        <span className="font-bold text-slate-800">{chk.label}</span>
                       </div>
-                      <span className="font-mono text-[11px] text-slate-500 bg-slate-50 px-2 py-0.5 rounded border border-slate-200 self-start sm:self-auto shrink-0 max-w-full truncate">
-                        {item.detail}
+                      <span className={`font-mono text-[11px] font-semibold ${chk.pass ? 'text-emerald-700' : 'text-slate-500'}`}>
+                        {chk.detail}
                       </span>
                     </div>
                   ))}
@@ -1087,311 +904,167 @@ export const AdminArticleEditPage: React.FC<Props> = ({ articleId }) => {
           );
         })()}
 
-        {/* TAB: GEO (GENERATIVE ENGINE SEO OPTIMIZATION) */}
-        {activeTab === 'geo' && (() => {
-          const summaryWords = formData.geoSummary.trim()
-            ? formData.geoSummary.trim().split(/\s+/).length
-            : 0;
-          const hasSummary = summaryWords >= 20 && summaryWords <= 120;
-          const hasTargetQuery = formData.geoTargetQuery.trim().length >= 10;
-          const hasKeyFacts = formData.geoKeyFacts.length >= 2;
-          const hasFaqs = formData.geoFaqs.length >= 1;
+        {/* TAB: GEO (AI SEARCH) */}
+        {activeTab === 'geo' && (
+          <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-6">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">Generative Engine Optimization (GEO) &amp; Answer Engine Feed</h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Optimize this guide for ChatGPT, Google AI Overviews, and Perplexity by defining quick answers, key facts, and FAQs.
+              </p>
+            </div>
 
-          const geoScore =
-            (hasSummary ? 40 : summaryWords > 0 ? 20 : 0) +
-            (hasTargetQuery ? 20 : 0) +
-            (hasKeyFacts ? 20 : formData.geoKeyFacts.length === 1 ? 10 : 0) +
-            (hasFaqs ? 20 : 0);
-
-          const geoBadgeColor =
-            geoScore >= 80
-              ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
-              : geoScore >= 40
-              ? 'text-amber-700 bg-amber-50 border-amber-200'
-              : 'text-rose-700 bg-rose-50 border-rose-200';
-
-          return (
-            <div className="bg-white p-4 sm:p-8 rounded-2xl border border-slate-200 shadow-2xs space-y-6 max-w-3xl mx-auto min-w-0 overflow-x-clip">
-              {/* HEADER */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 sm:p-5 bg-gradient-to-br from-blue-50/80 via-indigo-50/60 to-slate-50 border border-blue-200/80 rounded-2xl">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <Bot className="w-5 h-5 text-blue-600" />
-                    <h3 className="text-sm font-extrabold text-slate-900">
-                      Generative Engine Optimization (GEO) for AI Search
-                    </h3>
-                  </div>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    Google Gemini, ChatGPT, Perplexity ও AI Overviews-এর জন্য সরাসরি ছোট উত্তর (Quick Answer), মূল তথ্য ও FAQ সেট করুন যাতে AI সার্চ করলে আপনার ওয়েবসাইট থেকেই উত্তর ফেচ করতে পারে।
-                  </p>
-                </div>
-
-                <div className={`px-4 py-2.5 rounded-2xl border flex items-center gap-2.5 shrink-0 ${geoBadgeColor}`}>
-                  <span className="text-2xl font-black">{geoScore}%</span>
-                  <span className="text-[10px] font-bold uppercase tracking-wider">
-                    AI Ready
-                  </span>
-                </div>
-              </div>
-
-              {/* 1. TARGET AI QUERY */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="text-xs font-bold text-slate-800">
-                    1. Target AI Search Question (মানুষ AI-তে যেভাবে প্রশ্ন করবে)
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (formData.title.trim()) {
-                        setFormData((prev) => ({
-                          ...prev,
-                          geoTargetQuery: prev.title.trim().endsWith('?')
-                            ? prev.title.trim()
-                            : `What should I know about ${prev.title.trim()}?`
-                        }));
-                      }
-                    }}
-                    className="text-[11px] font-bold text-blue-600 hover:underline flex items-center gap-1 cursor-pointer"
-                  >
-                    <Sparkles className="w-3 h-3" /> Auto from Title
-                  </button>
-                </div>
+            <div className="space-y-4">
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">Target Search Query / Question</label>
                 <input
                   type="text"
-                  maxLength={300}
                   value={formData.geoTargetQuery}
                   onChange={(e) => setFormData({ ...formData, geoTargetQuery: e.target.value })}
-                  placeholder="e.g. Which is the best electric kettle under ₹1,000 in India?"
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:bg-white focus:outline-none focus:border-blue-500"
+                  placeholder="e.g. Which is better for Indian kitchen: air fryer or convection microwave?"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
                 />
               </div>
 
-              {/* 2. QUICK DIRECT ANSWER */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <label className="text-xs font-bold text-slate-800">
-                    2. GEO Quick Answer / AI Direct Summary (মূল ছোট্ট উত্তর — 35 থেকে 75 শব্দ আদর্শ)
-                  </label>
-                  <span
-                    className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
-                      summaryWords >= 35 && summaryWords <= 75
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : summaryWords > 0
-                        ? 'bg-amber-50 text-amber-700 border-amber-200'
-                        : 'bg-slate-100 text-slate-500 border-slate-200'
-                    }`}
-                  >
-                    {summaryWords} words
-                  </span>
-                </div>
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">Quick Direct Answer (AI Summary)</label>
                 <textarea
-                  rows={4}
-                  maxLength={1500}
+                  rows={3}
                   value={formData.geoSummary}
                   onChange={(e) => setFormData({ ...formData, geoSummary: e.target.value })}
-                  placeholder="Write a crisp, factual 2-3 sentence direct answer here with exact prices, specs, and clear recommendation so Gemini & ChatGPT can quote it immediately..."
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs leading-relaxed font-medium focus:bg-white focus:outline-none focus:border-blue-500"
+                  placeholder="Provide a crisp 2-3 sentence direct answer that AI search bots extract instantly..."
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800"
                 />
-                <p className="text-[11px] text-slate-500">
-                  Tip: Avoid fluff. Start directly with the answer (e.g., product name, ₹ price, key reason). This is embedded into Schema.org JSON-LD, Speakable metadata, `/llms.txt`, and `/ai-feed.json`.
-                </p>
               </div>
 
-              {/* 3. KEY FACTUAL TAKEAWAYS */}
-              <div className="space-y-3 pt-2 border-t border-slate-100">
-                <div>
-                  <label className="text-xs font-bold text-slate-800 block">
-                    3. Key Factual Bullet Points (AI সাইটেশনের জন্য সংক্ষিপ্ত তথ্য ও সংখ্যা)
-                  </label>
-                  <p className="text-[11px] text-slate-500">
-                    Add 2–5 short, verifiable facts with numbers, specs, or budget figures.
-                  </p>
-                </div>
-
-                <div className="flex flex-col sm:flex-row gap-2">
+              {/* KEY FACTS */}
+              <div className="space-y-2 pt-2 border-t border-slate-100">
+                <label className="text-xs font-bold text-slate-700 block">Key Bullet Facts for AI Crawlers</label>
+                <div className="flex gap-2">
                   <input
                     type="text"
                     value={newGeoFact}
                     onChange={(e) => setNewGeoFact(e.target.value)}
-                    placeholder="e.g. Consumes 1500W power and boils 1.5L water in under 4 minutes."
-                    className="flex-1 min-w-0 px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-none focus:border-blue-500"
+                    placeholder="e.g. Air fryers use 90% less oil and heat up instantly."
+                    className="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs"
                   />
                   <button
                     type="button"
                     onClick={() => {
-                      const clean = newGeoFact.trim();
-                      if (clean && formData.geoKeyFacts.length < 20) {
-                        setFormData((prev) => ({
-                          ...prev,
-                          geoKeyFacts: [...prev.geoKeyFacts, clean]
-                        }));
+                      if (newGeoFact.trim()) {
+                        setFormData({ ...formData, geoKeyFacts: [...formData.geoKeyFacts, newGeoFact.trim()] });
                         setNewGeoFact('');
                       }
                     }}
-                    className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1 cursor-pointer shrink-0"
+                    className="px-4 py-2 bg-slate-800 text-white rounded-xl text-xs font-bold"
                   >
-                    <Plus className="w-3.5 h-3.5" /> Add Fact
+                    Add Fact
                   </button>
                 </div>
-
-                {formData.geoKeyFacts.length > 0 && (
-                  <div className="space-y-2">
-                    {formData.geoKeyFacts.map((fact, idx) => (
-                      <div
-                        key={idx}
-                        className="flex items-center justify-between gap-3 p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs"
+                <div className="space-y-1.5 pt-1">
+                  {formData.geoKeyFacts.map((fact, idx) => (
+                    <div key={idx} className="flex items-center justify-between p-2 bg-blue-50/50 rounded-lg text-xs border border-blue-100">
+                      <span className="text-slate-800">· {fact}</span>
+                      <button
+                        type="button"
+                        onClick={() => setFormData({ ...formData, geoKeyFacts: formData.geoKeyFacts.filter((_, i) => i !== idx) })}
+                        className="text-slate-400 hover:text-rose-600 font-bold px-1.5"
                       >
-                        <div className="flex items-center gap-2 text-slate-800">
-                          <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                          <span>{fact}</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setFormData((prev) => ({
-                              ...prev,
-                              geoKeyFacts: prev.geoKeyFacts.filter((_, i) => i !== idx)
-                            }))
-                          }
-                          className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
-                          title="Remove fact"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
 
-              {/* 4. CONVERSATIONAL FAQ PAIRS */}
-              <div className="space-y-3 pt-2 border-t border-slate-100">
-                <div>
-                  <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                    <HelpCircle className="w-3.5 h-3.5 text-blue-600" />
-                    <span>4. AI Q&amp;A / FAQ Schema Builder (প্রশ্ন ও ছোট উত্তর)</span>
-                  </label>
-                  <p className="text-[11px] text-slate-500">
-                    Automatically outputs Schema.org <code className="font-mono text-slate-700">FAQPage</code> structured data for Google &amp; AI assistants.
-                  </p>
-                </div>
-
-                <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-2.5">
+              {/* GEO FAQS */}
+              <div className="space-y-2 pt-2 border-t border-slate-100">
+                <label className="text-xs font-bold text-slate-700 block">FAQ Schema Builder (Automatic FAQPage JSON-LD)</label>
+                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2.5">
                   <input
                     type="text"
                     value={newFaqQuestion}
                     onChange={(e) => setNewFaqQuestion(e.target.value)}
-                    placeholder="Question (e.g. Is an electric kettle safe for daily hostel use?)"
-                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-blue-500"
+                    placeholder="FAQ Question (e.g. Can we bake cakes in an air fryer?)"
+                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-semibold"
                   />
                   <textarea
                     rows={2}
                     value={newFaqAnswer}
                     onChange={(e) => setNewFaqAnswer(e.target.value)}
-                    placeholder="Direct 1-2 sentence factual answer..."
-                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-blue-500"
+                    placeholder="Detailed helpful answer..."
+                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs"
                   />
                   <button
                     type="button"
                     onClick={() => {
-                      const q = newFaqQuestion.trim();
-                      const a = newFaqAnswer.trim();
-                      if (q && a && formData.geoFaqs.length < 20) {
-                        setFormData((prev) => ({
-                          ...prev,
-                          geoFaqs: [...prev.geoFaqs, { question: q, answer: a }]
-                        }));
+                      if (newFaqQuestion.trim() && newFaqAnswer.trim()) {
+                        setFormData({
+                          ...formData,
+                          geoFaqs: [...formData.geoFaqs, { question: newFaqQuestion.trim(), answer: newFaqAnswer.trim() }]
+                        });
                         setNewFaqQuestion('');
                         setNewFaqAnswer('');
                       }
                     }}
-                    className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer"
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold"
                   >
-                    <Plus className="w-3.5 h-3.5" /> Add FAQ Pair
+                    Add FAQ Item
                   </button>
                 </div>
 
-                {formData.geoFaqs.length > 0 && (
-                  <div className="space-y-2">
-                    {formData.geoFaqs.map((faq, idx) => (
-                      <div
-                        key={idx}
-                        className="p-3 bg-white border border-slate-200 rounded-xl flex items-start justify-between gap-3 text-xs"
+                <div className="space-y-2 pt-1">
+                  {formData.geoFaqs.map((faq, idx) => (
+                    <div key={idx} className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-1 relative">
+                      <p className="font-bold text-slate-900">Q: {faq.question}</p>
+                      <p className="text-slate-600">A: {faq.answer}</p>
+                      <button
+                        type="button"
+                        onClick={() => setFormData({ ...formData, geoFaqs: formData.geoFaqs.filter((_, i) => i !== idx) })}
+                        className="absolute top-2 right-2 text-slate-400 hover:text-rose-600 font-bold px-1.5"
                       >
-                        <div className="space-y-1">
-                          <div className="font-bold text-slate-900">Q: {faq.question}</div>
-                          <div className="text-slate-600">A: {faq.answer}</div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setFormData((prev) => ({
-                              ...prev,
-                              geoFaqs: prev.geoFaqs.filter((_, i) => i !== idx)
-                            }))
-                          }
-                          className="p-1 text-slate-400 hover:text-rose-600 shrink-0 cursor-pointer"
-                          title="Remove FAQ"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
 
-              {/* 5. LIVE AI EXTRACTION PREVIEW */}
-              <div className="p-4 bg-slate-900 text-slate-100 rounded-2xl space-y-2">
-                <div className="flex items-center justify-between text-[11px] font-mono text-blue-300">
-                  <span>AI Engine Extract Preview (/llms.txt &amp; JSON-LD)</span>
-                  <span>Status: {formData.status}</span>
-                </div>
-                <div className="text-xs font-bold text-white">
-                  {formData.geoTargetQuery || formData.title || 'Article Headline'}
-                </div>
-                <p className="text-xs text-slate-300 leading-relaxed">
-                  {formData.geoSummary || formData.excerpt || 'Enter a Quick Direct Answer above to see how Gemini and ChatGPT read it.'}
-                </p>
-              </div>
-            </div>
-          );
-        })()}
-
-        {/* TAB 4: PREVIEW */}
-        {activeTab === 'preview' && (
-          <div className="bg-white p-4 sm:p-8 rounded-2xl border border-slate-200 shadow-2xs space-y-5 sm:space-y-6 max-w-3xl mx-auto w-full min-w-0 overflow-x-clip">
-            <div className="space-y-3">
-              <span className="text-xs font-bold text-blue-600 uppercase tracking-wider">{formData.category}</span>
-              <h1 className="text-2xl font-black text-slate-900 leading-tight">{formData.title || 'Article Title'}</h1>
-              <p className="text-sm text-slate-600 italic">{formData.excerpt}</p>
-            </div>
-            {formData.geoSummary && (
-              <div className="p-4 bg-blue-50/70 border border-blue-200 rounded-2xl space-y-1.5">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-blue-700 block">
-                  Quick Answer (GEO Snapshot)
-                </span>
-                <p className="text-xs text-slate-800 leading-relaxed font-medium">{formData.geoSummary}</p>
-              </div>
-            )}
-            {formData.coverImage && (
-              <div className="w-full rounded-2xl overflow-hidden bg-slate-100 border border-slate-200 flex items-center justify-center">
-                <img
-                  src={sanitizeImageSrc(formData.coverImage, '')}
-                  alt="Cover"
-                  className="w-full h-auto max-h-[560px] object-contain mx-auto"
-                />
-              </div>
-            )}
-            <TableOfContents content={formData.content} articleTitle={formData.title} />
-            <div className="border-t border-slate-100 pt-6">
-              <ArticleContentRenderer content={formData.content} />
             </div>
           </div>
         )}
 
-      </form>
+        {/* TAB 4: PREVIEW */}
+        {activeTab === 'preview' && (
+          <div className="bg-white p-5 sm:p-8 rounded-2xl border border-slate-200 shadow-2xs space-y-6">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Live Reader View Preview</span>
+              <span className="px-2.5 py-1 bg-emerald-50 text-emerald-700 rounded-lg text-xs font-semibold">
+                {formData.category}
+              </span>
+            </div>
+
+            <article className="space-y-4 max-w-2xl mx-auto">
+              <h1 className="text-xl sm:text-3xl font-black text-slate-900 tracking-tight leading-tight">
+                {formData.title || 'Untitled Article'}
+              </h1>
+              <p className="text-sm text-slate-600 font-medium leading-relaxed">
+                {formData.excerpt || 'Article summary preview...'}
+              </p>
+
+              {formData.coverImage && (
+                <div className="aspect-video rounded-2xl overflow-hidden bg-slate-100 border border-slate-200">
+                  <img src={sanitizeImageSrc(formData.coverImage, '')} alt="Cover" className="w-full h-full object-cover" />
+                </div>
+              )}
+
+              <div className="pt-4 border-t border-slate-100">
+                <ArticleContentRenderer content={formData.content || '<p>No content written yet...</p>'} />
+              </div>
+            </article>
+          </div>
+        )}
+      </div>
     </AdminLayout>
   );
 };

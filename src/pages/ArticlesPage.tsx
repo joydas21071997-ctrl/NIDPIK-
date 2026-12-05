@@ -353,47 +353,59 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ slug }) =>
     article.canonicalUrl?.trim() ||
     (typeof window !== 'undefined' ? `${window.location.origin}/articles/${article.slug}` : `https://nidpik.com/articles/${article.slug}`);
 
-  const structuredSchemas: Record<string, any>[] = [
-    {
-      '@context': 'https://schema.org',
-      '@type': 'Article',
-      headline: article.title,
-      description: article.seoDescription?.trim() || geoSummary || article.excerpt,
-      abstract: geoSummary || article.excerpt,
-      image: heroImage ? [heroImage] : undefined,
-      datePublished: article.publishedAt,
-      dateModified: article.updatedAt || article.publishedAt,
-      mainEntityOfPage: canonicalHref,
-      keywords: (article.tags || []).join(', '),
-      author: {
-        '@type': 'Person',
-        name: author?.name || 'NIDPIK Editorial Team'
-      },
-      publisher: {
-        '@type': 'Organization',
-        name: 'NIDPIK',
-        url: 'https://nidpik.com'
-      },
-      speakable: {
-        '@type': 'SpeakableSpecification',
-        cssSelector: ['.geo-quick-answer']
-      }
-    }
-  ];
-
-  if (geoFaqs.length > 0) {
-    structuredSchemas.push({
-      '@context': 'https://schema.org',
-      '@type': 'FAQPage',
-      mainEntity: geoFaqs.map((faq) => ({
-        '@type': 'Question',
-        name: faq.question,
-        acceptedAnswer: {
-          '@type': 'Answer',
-          text: faq.answer
+  let structuredSchemas: any = article.customJsonLd?.trim()
+    ? (() => {
+        try {
+          return JSON.parse(article.customJsonLd);
+        } catch {
+          return null;
         }
-      }))
-    });
+      })()
+    : null;
+
+  if (!structuredSchemas) {
+    structuredSchemas = [
+      {
+        '@context': 'https://schema.org',
+        '@type': 'Article',
+        headline: article.title,
+        description: article.seoDescription?.trim() || geoSummary || article.excerpt,
+        abstract: geoSummary || article.excerpt,
+        image: heroImage ? [heroImage] : undefined,
+        datePublished: article.publishedAt,
+        dateModified: article.updatedAt || article.publishedAt,
+        mainEntityOfPage: canonicalHref,
+        keywords: (article.tags || []).join(', '),
+        author: {
+          '@type': 'Person',
+          name: author?.name || 'NIDPIK Editorial Team'
+        },
+        publisher: {
+          '@type': 'Organization',
+          name: 'NIDPIK',
+          url: 'https://nidpik.com'
+        },
+        speakable: {
+          '@type': 'SpeakableSpecification',
+          cssSelector: ['.geo-quick-answer']
+        }
+      }
+    ];
+
+    if (geoFaqs.length > 0) {
+      structuredSchemas.push({
+        '@context': 'https://schema.org',
+        '@type': 'FAQPage',
+        mainEntity: geoFaqs.map((faq) => ({
+          '@type': 'Question',
+          name: faq.question,
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: faq.answer
+          }
+        }))
+      });
+    }
   }
 
   const allProducts = contextProducts && contextProducts.length > 0 ? contextProducts : [];

@@ -177,6 +177,7 @@ export interface Article {
   geoSummary?: string;
   geoKeyFacts?: string[];
   geoFaqs?: ArticleFaqItem[];
+  customJsonLd?: string;
 }
 
 export interface ProblemCollection {
